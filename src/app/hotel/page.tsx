@@ -13,18 +13,18 @@ export default function Hotel() {
   const { t, lang } = useLang();
   const [companies, setCompanies] = useState<Co[]>([]);
   const [list, setList] = useState<{ wallets: W[]; totals: Tot[] }>({ wallets: [], totals: [] });
-  const [f, setF] = useState({ companyId: '', guestName: '', roomOrRef: '', amount: '', days: 1, custom: '' });
+  const [f, setF] = useState({ companyName: '', guestName: '', roomOrRef: '', amount: '', days: 1, custom: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [issued, setIssued] = useState<Issued | null>(null);
   const [phone, setPhone] = useState('');
 
   const load = async () => setList(await (await fetch('/api/passes/list')).json());
-  useEffect(() => { fetch('/api/companies').then((r) => r.json()).then((c: Co[]) => { setCompanies(c); setF((p) => ({ ...p, companyId: c[0]?.id ?? '' })); }); load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, []);
+  useEffect(() => { fetch('/api/companies').then((r) => r.json()).then((c: Co[]) => setCompanies(c)); load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
-    const body: any = { companyId: f.companyId, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount };
+    const body: any = { companyName: f.companyName, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount };
     if (f.custom) body.expiresAt = new Date(f.custom).toISOString(); else body.days = f.days;
     const r = await fetch('/api/passes/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json(); setBusy(false);
@@ -49,7 +49,8 @@ export default function Hotel() {
         <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
           <h2 className="text-lg font-semibold">{t('Issue a meal pass', 'إصدار بطاقة وجبات')}</h2>
           <div><label className="label">{t('Company', 'الشركة')}</label>
-            <select className="input" required value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value })}>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            <input className="input" required list="company-list" autoComplete="off" value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} />
+            <datalist id="company-list">{companies.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label">{t('Guest name', 'اسم الضيف')}</label><input className="input" required value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></div>
             <div><label className="label">{t('Room / ID', 'الغرفة / الهوية')}</label><input className="input" required value={f.roomOrRef} onChange={(e) => setF({ ...f, roomOrRef: e.target.value })} /></div>
