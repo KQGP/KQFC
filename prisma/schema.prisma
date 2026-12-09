@@ -1,13 +1,26 @@
-generator client { provider = "prisma-client-js" }
+generator client {
+  provider = "prisma-client-js"
+}
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
-enum WalletStatus { ACTIVE EXPIRED SUSPENDED }
-enum TxType { ISSUANCE REDEMPTION EXPIRY_VOID }
-enum TxStatus { APPROVED DECLINED }
+enum WalletStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+enum TxType {
+  ISSUANCE
+  REDEMPTION
+  EXPIRY_VOID
+}
+enum TxStatus {
+  APPROVED
+  DECLINED
+}
 
 model Company {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
