@@ -34,7 +34,8 @@ export async function GET(req: Request) {
       WHERE t.type = 'REDEMPTION' AND t.status = 'APPROVED' AND t.created_at BETWEEN ${from} AND ${to}
       ORDER BY r.name, t.created_at`);
     const rest = await prisma.restaurant.findMany({ orderBy: { name: 'asc' } });
-    const summary = rest.map((r) => ({ restaurant: r.name, period_total_sar: num(rows.filter((x) => x.restaurant === r.name).reduce((s, x) => s + Number(x.amount), 0)), payable_balance_sar: num(r.payableBalance) }));
+    const paid = await prisma.settlement.groupBy({ by: ['restaurantId'], where: { createdAt: { gte: from, lte: to } }, _sum: { amount: true } });
+    const summary = rest.map((r) => ({ restaurant: r.name, period_total_sar: num(rows.filter((x) => x.restaurant === r.name).reduce((s, x) => s + Number(x.amount), 0)), paid_out_in_period_sar: num(paid.find((p) => p.restaurantId === r.id)?._sum.amount), still_owed_sar: num(r.payableBalance) }));
     csvRows = rows.map((r) => ({ restaurant: r.restaurant, date: r.created_at, guest: r.guest_name, room_or_ref: r.room_or_ref, amount_sar: num(r.amount), transaction_id: r.transaction_id }));
     data = { summary, rows: csvRows };
   }

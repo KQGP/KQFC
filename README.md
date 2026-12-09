@@ -72,3 +72,8 @@ Create companies from `/hotel` data via `POST /api/companies` (Basic auth) or SQ
 2. Locally: `npx prisma migrate deploy && npm run db:seed` (runs both migrations, including RLS).
 3. Vercel: import the repo, add every variable from `.env.example`, deploy, then set `APP_URL` to the final HTTPS domain and redeploy.
 4. Vercel Hobby only allows daily cron jobs; `vercel.json` is set to daily. Use Pro for more frequent runs.
+
+## 9. Admin page, records and payouts
+- `/admin` (same Basic-auth password as `/hotel`): add restaurants (name, sign-in ID, password), reset passwords, record payouts (reduces what the hotel owes), add/edit client companies and credit limits.
+- `/hotel`: click any record to see its guest QR, the cashier scan code, history, top-up, extend and revoke. "All records" shows expired and revoked passes too.
+- After upgrading an existing database, run `update.sql` once in the Supabase SQL Editor (safe to repeat).

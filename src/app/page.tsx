@@ -6,6 +6,7 @@ export default function Home() {
   const { t } = useLang();
   const items = [
     ['/hotel', t('Hotel reception', 'استقبال الفندق')],
+    ['/admin', t('Admin: restaurants & companies', 'الإدارة: المطاعم والشركات')],
     ['/cashier', t('Restaurant cashier', 'كاشير المطعم')],
     ['/erp/reports', t('Accounting reports', 'التقارير المحاسبية')]
   ];

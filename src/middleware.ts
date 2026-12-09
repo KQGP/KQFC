@@ -10,4 +10,4 @@ export function middleware(req: NextRequest) {
   }
   return new NextResponse('Authentication required', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Hotel Meal Wallet"' } });
 }
-export const config = { matcher: ['/hotel/:path*', '/erp/:path*', '/api/passes/create', '/api/passes/list', '/api/passes/adjust', '/api/reports', '/api/companies'] };
+export const config = { matcher: ['/hotel/:path*', '/erp/:path*', '/admin/:path*', '/api/admin/:path*', '/api/passes/create', '/api/passes/list', '/api/passes/adjust', '/api/passes/detail', '/api/reports', '/api/companies'] };

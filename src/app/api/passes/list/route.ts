@@ -3,12 +3,16 @@ import { prisma } from '@/lib/db';
 import { fmt } from '@/lib/money';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const wallets = await prisma.guestWallet.findMany({ where: { status: 'ACTIVE' }, include: { company: true }, orderBy: { createdAt: 'desc' }, take: 300 });
+export async function GET(req: Request) {
+  const all = new URL(req.url).searchParams.get('status') === 'all';
+  const wallets = await prisma.guestWallet.findMany({ where: all ? {} : { status: 'ACTIVE' }, include: { company: true }, orderBy: { createdAt: 'desc' }, take: 500 });
   const totals = await prisma.guestWallet.groupBy({ by: ['companyId'], where: { status: 'ACTIVE' }, _sum: { currentBalance: true }, _count: true });
   const companies = await prisma.company.findMany();
   return NextResponse.json({
-    wallets: wallets.map((w) => ({ id: w.id, token: w.passToken, guestName: w.guestName, roomOrRef: w.roomOrRef, company: w.company.name, balance: fmt(w.currentBalance), initial: fmt(w.initialBalance), expiresAt: w.expiresAt })),
+    wallets: wallets.map((w) => ({
+      id: w.id, guestName: w.guestName, roomOrRef: w.roomOrRef, company: w.company.name, balance: fmt(w.currentBalance), initial: fmt(w.initialBalance),
+      status: w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now() ? 'EXPIRED' : w.status, expiresAt: w.expiresAt
+    })),
     totals: totals.map((t) => ({ company: companies.find((c) => c.id === t.companyId)?.name ?? '', passes: t._count, balance: fmt(t._sum.currentBalance ?? 0) }))
   });
 }

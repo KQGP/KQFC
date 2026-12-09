@@ -11,7 +11,9 @@ export async function POST(req: Request) {
   const id = String(restaurantId ?? '').trim();
   const a = attempts.get(id);
   if (a && Date.now() - a.t < 300_000 && a.n >= 5) return NextResponse.json({ error: 'Too many attempts. Try again in 5 minutes.' }, { status: 429 });
-  const r = UUID.test(id) ? await prisma.restaurant.findUnique({ where: { id } }) : null;
+  const r = UUID.test(id)
+    ? await prisma.restaurant.findUnique({ where: { id } })
+    : /^[A-Za-z0-9_-]{1,20}$/.test(id) ? await prisma.restaurant.findUnique({ where: { code: id } }) : null; // short ID like "1"
   if (!r || !(await bcrypt.compare(String(pin ?? ''), r.pinCode))) {
     attempts.set(id, { n: a && Date.now() - a.t < 300_000 ? a.n + 1 : 1, t: a && Date.now() - a.t < 300_000 ? a.t : Date.now() });
     return NextResponse.json({ error: 'Wrong restaurant ID or PIN' }, { status: 401 });

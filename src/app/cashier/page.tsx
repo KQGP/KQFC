@@ -82,7 +82,7 @@ export default function Cashier() {
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t('Cashier sign in', 'دخول الكاشير')}</h1><LangToggle /></div>
       <form onSubmit={doLogin} className="space-y-3">
         <div><label className="label">{t('Restaurant ID', 'رقم المطعم')}</label><input className="input" required autoCapitalize="off" value={login.id} onChange={(e) => setLogin({ ...login, id: e.target.value })} /></div>
-        <div><label className="label">PIN</label><input className="input text-center text-2xl tracking-[0.5em]" required type="password" inputMode="numeric" maxLength={4} pattern="\d{4}" value={login.pin} onChange={(e) => setLogin({ ...login, pin: e.target.value })} /></div>
+        <div><label className="label">{t('Password / PIN', 'كلمة المرور / الرقم السري')}</label><input className="input text-center text-2xl" required type="password" minLength={4} maxLength={20} value={login.pin} onChange={(e) => setLogin({ ...login, pin: e.target.value })} /></div>
         {err && <p role="alert" className="text-bad">{err}</p>}
         <button className="btn w-full">{t('Sign in', 'دخول')}</button>
       </form>

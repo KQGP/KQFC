@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { useLang, LangToggle } from '@/components/Lang';
+import { useLang } from '@/components/Lang';
+import Nav from '@/components/Nav';
 
 type Row = Record<string, string | number>;
 
@@ -23,7 +24,8 @@ export default function Reports() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-4 p-4">
-      <header className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t('Accounting reports', 'التقارير المحاسبية')}</h1><LangToggle /></header>
+      <Nav />
+      <h1 className="text-2xl font-bold">{t('Accounting reports', 'التقارير المحاسبية')}</h1>
       <div className="no-print flex flex-wrap items-end gap-3">
         <div className="flex gap-2">
           <button className={type === 'companies' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setType('companies')}>{t('Company invoices', 'فواتير الشركات')}</button>
