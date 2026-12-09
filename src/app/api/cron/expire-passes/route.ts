@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { D } from '@/lib/money';
-import { notifyWalletUpdate } from '@/lib/push';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
@@ -18,7 +17,6 @@ export async function GET(req: Request) {
       if (bal.gt(0)) await tx.transaction.create({ data: { idempotencyKey: `expiry:${id}`, walletId: id, type: 'EXPIRY_VOID', amount: bal, balanceAfter: 0, status: 'APPROVED' } });
       expired++;
     });
-    notifyWalletUpdate(id);
   }
   return NextResponse.json({ expired });
 }

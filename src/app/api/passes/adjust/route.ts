@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { D } from '@/lib/money';
-import { notifyWalletUpdate } from '@/lib/push';
 import crypto from 'crypto';
 
 export async function POST(req: Request) {
@@ -30,7 +29,6 @@ export async function POST(req: Request) {
         if (bal.gt(0)) await tx.transaction.create({ data: { idempotencyKey: `revoke:${crypto.randomUUID()}`, walletId: id, type: 'EXPIRY_VOID', amount: bal, balanceAfter: 0, status: 'APPROVED' } });
       } else throw new Error('Unknown action');
     });
-    notifyWalletUpdate(id);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 400 });
