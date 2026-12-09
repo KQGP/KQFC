@@ -10,7 +10,7 @@ export default function Cashier() {
   const { t, lang } = useLang();
   const [shop, setShop] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
-  const [login, setLogin] = useState({ id: '', pin: '' });
+  const [login, setLogin] = useState({ id: '', pin: '', remember: false });
   const [err, setErr] = useState('');
   const [tab, setTab] = useState<'pay' | 'ledger'>('pay');
   const [phase, setPhase] = useState<'keypad' | 'scan' | 'result'>('keypad');
@@ -60,8 +60,8 @@ export default function Cashier() {
 
   async function doLogin(e: React.FormEvent) {
     e.preventDefault(); setErr('');
-    const r = await fetch('/api/cashier/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restaurantId: login.id, pin: login.pin }) });
-    const j = await r.json(); if (!r.ok) return setErr(j.error); setShop(j.name); setLogin({ id: login.id, pin: '' });
+    const r = await fetch('/api/cashier/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restaurantId: login.id, pin: login.pin, remember: login.remember }) });
+    const j = await r.json(); if (!r.ok) return setErr(j.error); setShop(j.name); setLogin({ ...login, pin: '' });
   }
   const key = (k: string) => setAmount((a) => {
     if (k === 'del') return a.slice(0, -1);
@@ -83,6 +83,7 @@ export default function Cashier() {
       <form onSubmit={doLogin} className="space-y-3">
         <div><label className="label">{t('Restaurant ID', 'رقم المطعم')}</label><input className="input" required autoCapitalize="off" value={login.id} onChange={(e) => setLogin({ ...login, id: e.target.value })} /></div>
         <div><label className="label">{t('Password / PIN', 'كلمة المرور / الرقم السري')}</label><input className="input text-center text-2xl" required type="password" minLength={4} maxLength={20} value={login.pin} onChange={(e) => setLogin({ ...login, pin: e.target.value })} /></div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={login.remember} onChange={(e) => setLogin({ ...login, remember: e.target.checked })} />{t('Keep me signed in on this device (30 days)', 'ابقني مسجلاً على هذا الجهاز (30 يوماً)')}</label>
         {err && <p role="alert" className="text-bad">{err}</p>}
         <button className="btn w-full">{t('Sign in', 'دخول')}</button>
       </form>

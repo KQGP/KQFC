@@ -14,8 +14,8 @@ export async function verifyPassToken(token: string): Promise<string | null> {
   } catch { return null; }
 }
 
-export const signCashierSession = (restaurantId: string) =>
-  new SignJWT({ rid: restaurantId }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('12h').sign(key());
+export const signCashierSession = (restaurantId: string, remember = false) =>
+  new SignJWT({ rid: restaurantId }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime(remember ? '30d' : '12h').sign(key());
 
 export async function cashierFromCookie(cookie?: string): Promise<string | null> {
   if (!cookie) return null;

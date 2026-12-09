@@ -18,7 +18,7 @@ Wallets and cameras need **public HTTPS**. For local testing use a tunnel (`clou
 
 | URL | Who | Auth |
 |---|---|---|
-| `/hotel` | Reception | HTTP Basic, password = `HOTEL_ADMIN_PASSWORD` |
+| `/hotel` | Reception | `/login` page, password = `HOTEL_ADMIN_PASSWORD` (optional 30-day "keep me signed in") |
 | `/erp/reports` | Accounting | same |
 | `/cashier` | Restaurant | Restaurant ID + 4-digit PIN |
 | `/pass/<token>` | Guest | none (the signed token is the credential) |
