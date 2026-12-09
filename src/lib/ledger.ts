@@ -12,17 +12,25 @@ export type RedeemResult = {
 
 type LockedRow = { id: string; guest_name: string; current_balance: Prisma.Decimal; status: string; expires_at: Date };
 
+/** The cashier may scan the pass code itself OR the guest-link QR (https://…/pass/<token>). Accept both. */
+function extractToken(raw: string): string {
+  const s = String(raw ?? '').trim();
+  const m = s.match(/\/pass\/([^/?#\s]+)/);
+  return m ? decodeURIComponent(m[1]) : s;
+}
+
 export async function redeem(p: { token: string; amount: string; idempotencyKey: string; restaurantId: string }): Promise<RedeemResult> {
+  const token = extractToken(p.token);
   const amt = (() => { try { return D(p.amount); } catch { return D(0); } })();
   if (!amt.gt(0) || amt.decimalPlaces() > 2) return { status: 'DECLINED', amount: p.amount, balanceAfter: null, reason: 'Invalid amount' };
-  const serial = await verifyPassToken(p.token);
+  const serial = await verifyPassToken(token);
   if (!serial) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Invalid pass (bad signature)' };
 
   const out = await prisma.$transaction(async (tx) => {
     // Row lock: concurrent scans of the same pass queue up here.
     const rows = await tx.$queryRaw<LockedRow[]>`
       SELECT id, guest_name, current_balance, status::text AS status, expires_at
-      FROM guest_wallets WHERE pass_token = ${p.token} AND serial_number = ${serial} FOR UPDATE`;
+      FROM guest_wallets WHERE pass_token = ${token} AND serial_number = ${serial} FOR UPDATE`;
     const w = rows[0];
     if (!w) return { res: { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Pass not found' } as RedeemResult };
 
