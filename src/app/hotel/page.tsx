@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { MessageCircle, Plus, Ban, CalendarPlus, X, Copy, Search, RefreshCw } from 'lucide-react';
+import { MessageCircle, Plus, Ban, CalendarPlus, X, Copy, Search } from 'lucide-react';
 import { useLang } from '@/components/Lang';
 import Nav from '@/components/Nav';
 
@@ -67,16 +67,6 @@ export default function Hotel() {
     const r = await fetch('/api/passes/adjust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action, amount }) });
     if (!r.ok) { alert((await r.json()).error); return; }
     load(); if (sel?.wallet.id === id) openRecord(id);
-  }
-
-  async function regenerateQR() {
-    if (!sel) return;
-    if (!confirm(t('Regenerate QR code? Old QR will stop working.', 'إعادة إنشاء رمز QR؟ سيتوقف الرمز القديم عن العمل.'))) return;
-    const r = await fetch('/api/passes/regenerate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: sel.wallet.id }) });
-    const j = await r.json();
-    if (!r.ok) return alert(j.error || 'Failed');
-    await openRecord(sel.wallet.id);
-    load();
   }
 
   const statusLabel = (s: string) => ({ ACTIVE: t('Active', 'نشطة'), EXPIRED: t('Expired', 'منتهية'), SUSPENDED: t('Revoked', 'ملغاة') } as Record<string, string>)[s] ?? s;
@@ -189,16 +179,13 @@ export default function Hotel() {
               <a className="btn !px-3" href={wa(sel.url, phone)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {sel.wallet.status === 'ACTIVE' && (
-                <>
-                  <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'TOPUP')}><Plus size={16} />{t('Top up', 'شحن')}</button>
-                  <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'EXTEND')}><CalendarPlus size={16} />{t('Extend', 'تمديد')}</button>
-                  <button className="btn-ghost text-bad" onClick={() => adjust(sel.wallet.id, 'REVOKE')}><Ban size={16} />{t('Revoke', 'إلغاء')}</button>
-                </>
-              )}
-              <button className="btn-ghost" onClick={regenerateQR}><RefreshCw size={16} />{t('Regenerate QR', 'إعادة إنشاء QR')}</button>
-            </div>
+            {sel.wallet.status === 'ACTIVE' && (
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'TOPUP')}><Plus size={16} />{t('Top up', 'شحن')}</button>
+                <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'EXTEND')}><CalendarPlus size={16} />{t('Extend', 'تمديد')}</button>
+                <button className="btn-ghost text-bad" onClick={() => adjust(sel.wallet.id, 'REVOKE')}><Ban size={16} />{t('Revoke', 'إلغاء')}</button>
+              </div>
+            )}
 
             <div>
               <h3 className="mb-1 font-semibold">{t('History', 'السجل')}</h3>

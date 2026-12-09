@@ -1,7 +1,9 @@
 import { SignJWT, jwtVerify } from 'jose';
+import crypto from 'crypto';
 
 const key = () => new TextEncoder().encode(process.env.JWT_SECRET!);
 
+/** HMAC-SHA256 (HS256) signed pass token: this exact string is what the QR code contains. */
 export const signPassToken = (serial: string) =>
   new SignJWT({ sn: serial }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().sign(key());
 
@@ -23,13 +25,6 @@ export async function cashierFromCookie(cookie?: string): Promise<string | null>
   } catch { return null; }
 }
 
-export const signAdminSession = () =>
-  new SignJWT({ role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('12h').sign(key());
-
-export async function adminFromCookie(cookie?: string): Promise<boolean> {
-  if (!cookie) return false;
-  try {
-    const { payload } = await jwtVerify(cookie, key(), { algorithms: ['HS256'] });
-    return payload.role === 'admin';
-  } catch { return false; }
-}
+/** Per-pass secret Apple sends back as `Authorization: ApplePass <token>` */
+export const appleAuthToken = (serial: string) =>
+  crypto.createHmac('sha256', process.env.JWT_SECRET!).update('apple:' + serial).digest('hex');
