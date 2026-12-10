@@ -3,14 +3,13 @@ import crypto from 'crypto';
 import { prisma } from './db';
 import { D, fmt } from './money';
 import { signPassToken, verifyPassToken } from './tokens';
-import { notifyWalletUpdate } from './push';
 
 export type RedeemResult = {
   status: 'APPROVED' | 'DECLINED'; amount: string; balanceAfter: string | null;
-  guestName?: string; reason?: string; replay?: boolean;
+  guestName?: string; reason?: string; replay?: boolean; txId?: string;
 };
 
-type LockedRow = { id: string; guest_name: string; current_balance: Prisma.Decimal; status: string; expires_at: Date };
+type LockedRow = { id: string; guest_name: string; current_balance: Prisma.Decimal; status: string; expires_at: Date; qr_version: number };
 
 /** The cashier may scan the pass code itself OR the guest-link QR (https://…/pass/<token>). Accept both. */
 function extractToken(raw: string): string {
@@ -23,22 +22,21 @@ export async function redeem(p: { token: string; amount: string; idempotencyKey:
   const token = extractToken(p.token);
   const amt = (() => { try { return D(p.amount); } catch { return D(0); } })();
   if (!amt.gt(0) || amt.decimalPlaces() > 2) return { status: 'DECLINED', amount: p.amount, balanceAfter: null, reason: 'Invalid amount' };
-  const serial = await verifyPassToken(token);
-  if (!serial) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Invalid pass (bad signature)' };
+  const parsed = await verifyPassToken(token);
+  if (!parsed) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Invalid pass (bad signature)' };
 
-  const out = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx): Promise<RedeemResult> => {
     // Row lock: concurrent scans of the same pass queue up here.
     const rows = await tx.$queryRaw<LockedRow[]>`
-      SELECT id, guest_name, current_balance, status::text AS status, expires_at
-      FROM guest_wallets WHERE pass_token = ${token} AND serial_number = ${serial} FOR UPDATE`;
+      SELECT id, guest_name, current_balance, status::text AS status, expires_at, qr_version
+      FROM guest_wallets WHERE serial_number = ${parsed.sn} FOR UPDATE`;
     const w = rows[0];
-    if (!w) return { res: { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Pass not found' } as RedeemResult };
+    if (!w) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Pass not found' };
+    if (w.qr_version !== parsed.v) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, guestName: w.guest_name, reason: 'This QR code was replaced. Ask the guest for the new one.' };
 
     // Idempotency check happens AFTER the lock so duplicate concurrent requests see the first one's row.
     const dup = await tx.transaction.findUnique({ where: { idempotencyKey: p.idempotencyKey } });
-    if (dup) {
-      return { res: { status: dup.status, amount: fmt(dup.amount), balanceAfter: fmt(dup.balanceAfter), guestName: w.guest_name, reason: dup.declineReason ?? undefined, replay: true } as RedeemResult };
-    }
+    if (dup) return { status: dup.status, amount: fmt(dup.amount), balanceAfter: fmt(dup.balanceAfter), guestName: w.guest_name, reason: dup.declineReason ?? undefined, replay: true, txId: dup.status === 'APPROVED' ? dup.id : undefined };
 
     const bal = D(w.current_balance);
     let reason: string | null = null;
@@ -48,40 +46,81 @@ export async function redeem(p: { token: string; amount: string; idempotencyKey:
 
     if (reason) {
       await tx.transaction.create({ data: { idempotencyKey: p.idempotencyKey, walletId: w.id, restaurantId: p.restaurantId, type: 'REDEMPTION', amount: amt, balanceAfter: bal, status: 'DECLINED', declineReason: reason } });
-      return { res: { status: 'DECLINED', amount: fmt(amt), balanceAfter: fmt(bal), guestName: w.guest_name, reason } as RedeemResult };
+      return { status: 'DECLINED', amount: fmt(amt), balanceAfter: fmt(bal), guestName: w.guest_name, reason };
     }
 
     const after = bal.minus(amt);
     await tx.guestWallet.update({ where: { id: w.id }, data: { currentBalance: after, updatedAt: new Date() } });
     await tx.restaurant.update({ where: { id: p.restaurantId }, data: { payableBalance: { increment: amt } } });
-    await tx.transaction.create({ data: { idempotencyKey: p.idempotencyKey, walletId: w.id, restaurantId: p.restaurantId, type: 'REDEMPTION', amount: amt, balanceAfter: after, status: 'APPROVED' } });
-    return { walletId: w.id, res: { status: 'APPROVED', amount: fmt(amt), balanceAfter: fmt(after), guestName: w.guest_name } as RedeemResult };
+    const t = await tx.transaction.create({ data: { idempotencyKey: p.idempotencyKey, walletId: w.id, restaurantId: p.restaurantId, type: 'REDEMPTION', amount: amt, balanceAfter: after, status: 'APPROVED' } });
+    return { status: 'APPROVED', amount: fmt(amt), balanceAfter: fmt(after), guestName: w.guest_name, txId: t.id };
   }, { timeout: 10000 });
-
-  if ('walletId' in out && out.walletId) notifyWalletUpdate(out.walletId);
-  return out.res;
 }
 
-export async function createPass(p: { companyId: string; guestName: string; roomOrRef: string; amount: string; expiresAt: Date }) {
+/** Undo a charge by adding a linked REVERSAL entry (the original is never edited). */
+export async function reverseTransaction(p: { txId: string; actor: string; restaurantId?: string; windowMinutes?: number }): Promise<{ restored: boolean }> {
+  return prisma.$transaction(async (tx) => {
+    const orig = await tx.transaction.findUnique({ where: { id: p.txId } });
+    if (!orig || orig.type !== 'REDEMPTION' || orig.status !== 'APPROVED' || !orig.restaurantId) throw new Error('Charge not found');
+    if (p.restaurantId && orig.restaurantId !== p.restaurantId) throw new Error('Charge not found');
+    if (p.windowMinutes && Date.now() - orig.createdAt.getTime() > p.windowMinutes * 60_000) throw new Error(`Undo is only possible within ${p.windowMinutes} minutes. Ask reception to void it.`);
+
+    // Same lock order as redeem: wallet first, then restaurant.
+    const wr = await tx.$queryRaw<{ current_balance: Prisma.Decimal; status: string; expires_at: Date }[]>`SELECT current_balance, status::text AS status, expires_at FROM guest_wallets WHERE id = ${orig.walletId}::uuid FOR UPDATE`;
+    const rr = await tx.$queryRaw<{ payable_balance: Prisma.Decimal }[]>`SELECT payable_balance FROM restaurants WHERE id = ${orig.restaurantId}::uuid FOR UPDATE`;
+    const w = wr[0], r = rr[0];
+    if (!w || !r) throw new Error('Charge not found');
+    if (await tx.transaction.findUnique({ where: { reversesId: orig.id } })) throw new Error('This charge was already reversed');
+    if (D(r.payable_balance).lt(orig.amount)) throw new Error('The restaurant has already been paid for this amount. Correct it with accounting.');
+
+    const live = w.status === 'ACTIVE' && w.expires_at.getTime() > Date.now();
+    const newBal = live ? D(w.current_balance).plus(orig.amount) : D(w.current_balance);
+    if (live) await tx.guestWallet.update({ where: { id: orig.walletId }, data: { currentBalance: newBal, updatedAt: new Date() } });
+    await tx.restaurant.update({ where: { id: orig.restaurantId }, data: { payableBalance: { decrement: orig.amount } } });
+    await tx.transaction.create({
+      data: {
+        idempotencyKey: `reverse:${orig.id}`, walletId: orig.walletId, restaurantId: orig.restaurantId, type: 'REVERSAL', amount: orig.amount,
+        balanceAfter: newBal, status: 'APPROVED', declineReason: live ? null : 'Guest credit not restored: pass is no longer active', actor: p.actor, reversesId: orig.id
+      }
+    });
+    return { restored: live };
+  });
+}
+
+/** Issue a new QR for a pass. The old QR stops working immediately. */
+export async function replaceQr(walletId: string): Promise<string> {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ serial_number: string; qr_version: number }[]>`SELECT serial_number, qr_version FROM guest_wallets WHERE id = ${walletId}::uuid FOR UPDATE`;
+    const w = rows[0];
+    if (!w) throw new Error('Pass not found');
+    const v = w.qr_version + 1;
+    const token = await signPassToken(w.serial_number, v);
+    await tx.guestWallet.update({ where: { id: walletId }, data: { passToken: token, qrVersion: v, updatedAt: new Date() } });
+    return token;
+  });
+}
+
+export async function createPass(p: { companyId: string; guestName: string; roomOrRef: string; amount: string; expiresAt: Date; actor: string }) {
   const amt = D(p.amount);
-  if (!amt.gt(0)) throw new Error('Amount must be greater than 0');
+  if (!amt.gt(0) || amt.decimalPlaces() > 2) throw new Error('Enter a valid amount');
   if (p.expiresAt.getTime() <= Date.now()) throw new Error('Expiry must be in the future');
   const serial = crypto.randomUUID();
-  const token = await signPassToken(serial);
+  const token = await signPassToken(serial, 1);
 
   return prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<{ credit_limit: Prisma.Decimal }[]>`SELECT credit_limit FROM companies WHERE id = ${p.companyId}::uuid FOR UPDATE`;
-    if (!locked[0]) throw new Error('Company not found');
+    const locked = await tx.$queryRaw<{ credit_limit: Prisma.Decimal; active: boolean }[]>`SELECT credit_limit, active FROM companies WHERE id = ${p.companyId}::uuid FOR UPDATE`;
+    if (!locked[0]) throw new Error('Select a company from the list');
+    if (!locked[0].active) throw new Error('This company is disabled');
     const limit = D(locked[0].credit_limit);
     if (limit.gt(0)) {
       const agg = await tx.guestWallet.aggregate({ where: { companyId: p.companyId, status: 'ACTIVE' }, _sum: { currentBalance: true } });
       const outstanding = D(agg._sum.currentBalance ?? 0);
-      if (outstanding.plus(amt).gt(limit)) throw new Error(`Company credit limit exceeded (outstanding ${fmt(outstanding)} of ${fmt(limit)} SAR)`);
+      if (outstanding.plus(amt).gt(limit)) throw new Error(`Company credit limit exceeded (unspent ${fmt(outstanding)} of ${fmt(limit)} SAR)`);
     }
     const w = await tx.guestWallet.create({
       data: { passToken: token, serialNumber: serial, guestName: p.guestName, roomOrRef: p.roomOrRef, companyId: p.companyId, initialBalance: amt, currentBalance: amt, expiresAt: p.expiresAt }
     });
-    await tx.transaction.create({ data: { idempotencyKey: `issue:${w.id}`, walletId: w.id, type: 'ISSUANCE', amount: amt, balanceAfter: amt, status: 'APPROVED' } });
+    await tx.transaction.create({ data: { idempotencyKey: `issue:${w.id}`, walletId: w.id, type: 'ISSUANCE', amount: amt, balanceAfter: amt, status: 'APPROVED', actor: p.actor } });
     return w;
   });
 }

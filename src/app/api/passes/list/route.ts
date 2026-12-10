@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { fmt } from '@/lib/money';
+import { guard } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const g = await guard(['ADMIN', 'STAFF']); if (g.res) return g.res;
   const all = new URL(req.url).searchParams.get('status') === 'all';
-  const wallets = await prisma.guestWallet.findMany({ where: all ? {} : { status: 'ACTIVE' }, include: { company: true }, orderBy: { createdAt: 'desc' }, take: 500 });
-  const totals = await prisma.guestWallet.groupBy({ by: ['companyId'], where: { status: 'ACTIVE' }, _sum: { currentBalance: true }, _count: true });
+  const wallets = await prisma.guestWallet.findMany({ where: all ? {} : { status: 'ACTIVE', expiresAt: { gt: new Date() } }, include: { company: true }, orderBy: { createdAt: 'desc' }, take: 500 });
+  const totals = await prisma.guestWallet.groupBy({ by: ['companyId'], where: { status: 'ACTIVE', expiresAt: { gt: new Date() } }, _sum: { currentBalance: true }, _count: true });
   const companies = await prisma.company.findMany();
   return NextResponse.json({
     wallets: wallets.map((w) => ({

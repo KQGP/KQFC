@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { Download } from 'lucide-react';
 import { useLang, LangToggle } from '@/components/Lang';
 
-type S = { balance: string; status: string; expiresAt: string };
+type H = { id: string; at: string; kind: string; amount: string; restaurant: string };
+type S = { balance: string; status: string; expiresAt: string; history: H[] };
 
 function countdown(to: string, t: (a: string, b: string) => string) {
   const ms = new Date(to).getTime() - Date.now();
@@ -12,39 +14,58 @@ function countdown(to: string, t: (a: string, b: string) => string) {
   return `${d ? d + t('d ', 'ي ') : ''}${h}${t('h ', 'س ')}${m}${t('m', 'د')}`;
 }
 
-export default function PassCard({ token, hotel, guest, company, initial, apple, google }: { token: string; hotel: string; guest: string; company: string; initial: S; apple: boolean; google: boolean }) {
-  const { t } = useLang();
+export default function PassCard({ token, hotel, guest, company, initial }: { token: string; hotel: string; guest: string; company: string; initial: S }) {
+  const { t, lang } = useLang();
   const [s, setS] = useState<S>(initial);
   const [qr, setQr] = useState('');
   const [, tick] = useState(0);
-  useEffect(() => { QRCode.toDataURL(token, { width: 400, margin: 2, errorCorrectionLevel: 'M' }).then(setQr); }, [token]);
+  useEffect(() => { QRCode.toDataURL(token, { width: 720, margin: 2, errorCorrectionLevel: 'M' }).then(setQr); }, [token]);
   useEffect(() => {
     const poll = async () => { const r = await fetch(`/api/passes/${token}/state`, { cache: 'no-store' }); if (r.ok) setS(await r.json()); };
-    const a = setInterval(poll, 10000), b = setInterval(() => tick((n) => n + 1), 30000);
+    poll();
+    const a = setInterval(poll, 20000), b = setInterval(() => tick((n) => n + 1), 30000);
     return () => { clearInterval(a); clearInterval(b); };
   }, [token]);
   const dead = s.status !== 'ACTIVE';
 
   return (
-    <main className="mx-auto max-w-sm space-y-4 p-4">
-      <div className="flex justify-end"><LangToggle /></div>
-      <section className="overflow-hidden rounded-2xl bg-[#0f3438] p-5 text-white shadow-lg">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-lg font-bold">
-            {/* Replace with your logo: put /public/logo.png and use <img src="/logo.png" /> */}
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-white/15">{hotel.slice(0, 1)}</span>{hotel}
-          </span>
+    <main className="min-h-screen bg-ink px-4 py-6">
+      <div className="mx-auto max-w-sm space-y-4">
+        <div className="flex items-center justify-between text-white">
+          <span className="flex items-center gap-2 font-bold"><span className="grid h-9 w-9 place-items-center rounded-xl border border-accent/60 bg-brand">{hotel.slice(0, 1)}</span>{hotel}</span>
+          <LangToggle />
         </div>
-        <div className="mt-5 text-sm text-white/70">{company}</div>
-        <div className="text-xl font-semibold">{guest}</div>
-        <div className="mt-4 text-5xl font-bold tabular-nums">{s.balance} <span className="text-lg font-medium">SAR</span></div>
-        <div className="mt-1 text-sm text-white/70">{dead ? (s.status === 'SUSPENDED' ? t('Pass suspended', 'البطاقة موقوفة') : t('Pass expired', 'البطاقة منتهية')) : `${t('Expires in', 'تنتهي خلال')} ${countdown(s.expiresAt, t)}`}</div>
-        <div className={`mt-5 rounded-xl bg-white p-3 ${dead ? 'opacity-30' : ''}`}>{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt="Meal pass QR" className="mx-auto h-56 w-56" />}</div>
-        <p className="mt-2 text-center text-xs text-white/70">{t('Show this code to the cashier', 'أظهر هذا الرمز للكاشير')}</p>
-      </section>
-      <div className="space-y-2">
-        {apple && <a className="btn w-full !bg-black" href={`/api/passes/${token}/pkpass`}>{t('Add to Apple Wallet', 'أضف إلى Apple Wallet')}</a>}
-        {google && <a className="btn w-full !bg-[#1a73e8]" href={`/api/passes/${token}/google`}>{t('Add to Google Wallet', 'أضف إلى Google Wallet')}</a>}
+
+        <section className="overflow-hidden rounded-3xl bg-white shadow-xl">
+          <div className="bg-brand px-6 pb-5 pt-6 text-white">
+            <div className="text-xs font-semibold uppercase tracking-widest text-white/70">{company}</div>
+            <div className="mt-0.5 text-xl font-bold">{guest}</div>
+            <div className="mt-5 text-xs font-semibold uppercase tracking-widest text-white/70">{t('Meal balance', 'رصيد الوجبات')}</div>
+            <div className="text-5xl font-bold tabular-nums">{s.balance}<span className="ms-2 text-lg font-medium text-white/70">SAR</span></div>
+            <div className="mt-2 text-sm text-white/80">{dead ? (s.status === 'SUSPENDED' ? t('This pass was cancelled', 'تم إلغاء هذه البطاقة') : t('This pass has expired', 'انتهت صلاحية هذه البطاقة')) : `${t('Expires in', 'تنتهي خلال')} ${countdown(s.expiresAt, t)}`}</div>
+          </div>
+          <div className="relative border-t-2 border-dashed border-ink/15 px-6 pb-6 pt-5 text-center">
+            <div className="absolute -top-3 start-[-12px] h-6 w-6 rounded-full bg-ink" /><div className="absolute -top-3 end-[-12px] h-6 w-6 rounded-full bg-ink" />
+            <div className={dead ? 'opacity-25' : ''}>{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt="Meal pass QR" className="mx-auto h-60 w-60" />}</div>
+            <p className="mt-2 text-sm font-medium">{t('Show this code to the cashier', 'أظهر هذا الرمز للكاشير')}</p>
+            {qr && <a href={qr} download="meal-pass.png" className="btn-ghost btn-sm mt-3"><Download size={14} />{t('Save QR image', 'حفظ صورة الرمز')}</a>}
+          </div>
+        </section>
+
+        {s.history.length > 0 && (
+          <section className="rounded-2xl bg-white/10 p-4 text-white">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/60">{t('Recent meals', 'آخر الوجبات')}</h2>
+            <ul className="divide-y divide-white/10 text-sm">
+              {s.history.map((x) => (
+                <li key={x.id} className="flex items-center justify-between py-2">
+                  <div><div className="font-medium">{x.restaurant}</div><div className="text-xs text-white/50">{new Date(x.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
+                  <div className={`font-bold tabular-nums ${x.kind === 'REVERSAL' ? 'text-emerald-300' : ''}`}>{x.kind === 'REVERSAL' ? '+' : '−'}{x.amount}</div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="text-center text-xs text-white/40">{t('Tip: save the QR image so it opens even without internet.', 'نصيحة: احفظ صورة الرمز لتفتحها حتى دون إنترنت.')}</p>
       </div>
     </main>
   );

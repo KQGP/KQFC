@@ -1,13 +1,10 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { prisma } from '@/lib/db';
-import { cashierFromCookie } from '@/lib/tokens';
+import { cashierGuard } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const id = await cashierFromCookie(cookies().get('cashier')?.value);
-  const r = id ? await prisma.restaurant.findUnique({ where: { id } }) : null;
-  return r ? NextResponse.json({ name: r.name }) : NextResponse.json({ error: 'no session' }, { status: 401 });
+  const g = await cashierGuard(); if (g.res) return g.res;
+  return NextResponse.json({ name: g.r.name });
 }
 export async function DELETE() {
   const res = NextResponse.json({ ok: true });

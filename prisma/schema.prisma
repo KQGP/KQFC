@@ -16,6 +16,13 @@ enum TxType {
   ISSUANCE
   REDEMPTION
   EXPIRY_VOID
+  REVERSAL
+}
+
+enum StaffRole {
+  ADMIN
+  ACCOUNTANT
+  STAFF
 }
 enum TxStatus {
   APPROVED
@@ -28,6 +35,7 @@ model Company {
   contactEmail String        @map("contact_email")
   creditLimit  Decimal       @default(0) @map("credit_limit") @db.Decimal(12, 2)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  active       Boolean       @default(true)
   wallets      GuestWallet[]
   @@map("companies")
 }
@@ -44,6 +52,7 @@ model GuestWallet {
   initialBalance Decimal       @map("initial_balance") @db.Decimal(12, 2)
   currentBalance Decimal       @map("current_balance") @db.Decimal(12, 2)
   expiresAt      DateTime      @map("expires_at") @db.Timestamptz(3)
+  qrVersion      Int           @default(1) @map("qr_version")
   status         WalletStatus  @default(ACTIVE)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @default(now()) @map("updated_at") @db.Timestamptz(3)
@@ -62,6 +71,8 @@ model Restaurant {
   payableBalance Decimal       @default(0) @map("payable_balance") @db.Decimal(12, 2)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   transactions   Transaction[]
+  active         Boolean       @default(true)
+  sessionVersion Int           @default(0) @map("session_version")
   settlements    Settlement[]
   @@map("restaurants")
 }
@@ -78,6 +89,10 @@ model Transaction {
   declineReason  String?     @map("decline_reason")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   wallet         GuestWallet @relation(fields: [walletId], references: [id])
+  actor          String?
+  reversesId     String?     @unique @map("reverses_id") @db.Uuid
+  reverses       Transaction? @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy     Transaction? @relation("Reversal")
   restaurant     Restaurant? @relation(fields: [restaurantId], references: [id])
   @@index([walletId])
   @@index([restaurantId, createdAt])
@@ -94,4 +109,34 @@ model Settlement {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
   @@index([restaurantId, createdAt])
   @@map("settlements")
+}
+
+model StaffUser {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username     String    @unique
+  name         String
+  passwordHash String    @map("password_hash")
+  role         StaffRole
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  @@map("staff_users")
+}
+
+model AuditLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor     String
+  actorRole String   @map("actor_role")
+  action    String
+  target    String?
+  details   Json?
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+model LoginAttempt {
+  key         String   @id
+  count       Int
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  @@map("login_attempts")
 }

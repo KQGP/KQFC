@@ -2,9 +2,21 @@
 import { useEffect, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { useLang } from '@/components/Lang';
-import Nav from '@/components/Nav';
+import AppShell from '@/components/AppShell';
+import { Field } from '@/components/ui';
+import { api } from '@/lib/client';
 
 type Row = Record<string, string | number>;
+
+function Table({ rows, empty }: { rows: Row[]; empty: string }) {
+  if (!rows.length) return <p className="p-6 text-center text-sm text-ink/50">{empty}</p>;
+  return (
+    <div className="overflow-x-auto"><table className="tbl">
+      <thead><tr>{Object.keys(rows[0]).map((h) => <th key={h}>{h.replace(/_/g, ' ')}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}>{Object.values(r).map((v, j) => <td key={j} className="tabular-nums">{/^\d{4}-\d\d-\d\dT/.test(String(v)) ? new Date(String(v)).toLocaleString('en-GB') : String(v)}</td>)}</tr>)}</tbody>
+    </table></div>
+  );
+}
 
 export default function Reports() {
   const { t } = useLang();
@@ -14,32 +26,23 @@ export default function Reports() {
   const [to, setTo] = useState(today);
   const [data, setData] = useState<{ rows: Row[]; summary?: Row[] }>({ rows: [] });
   const qs = `type=${type}&from=${from}&to=${to}`;
-  useEffect(() => { fetch(`/api/reports?${qs}`).then((r) => r.json()).then(setData); }, [qs]);
-
-  const Table = ({ rows }: { rows: Row[] }) => rows.length ? (
-    <div className="overflow-x-auto rounded-xl bg-white shadow-sm print:shadow-none"><table className="w-full text-sm">
-      <thead><tr className="border-b">{Object.keys(rows[0]).map((h) => <th key={h} className="p-3 text-start font-semibold">{h.replace(/_/g, ' ')}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i} className="border-b last:border-0">{Object.values(r).map((v, j) => <td key={j} className="p-3 tabular-nums">{String(v).includes('T') && String(v).endsWith('Z') ? new Date(String(v)).toLocaleString('en-GB') : String(v)}</td>)}</tr>)}</tbody>
-    </table></div>) : <p className="p-4">{t('No data in this range.', 'لا توجد بيانات في هذه الفترة.')}</p>;
+  useEffect(() => { api(`/api/reports?${qs}`).then((r) => r.ok && setData(r.data)); }, [qs]);
+  const empty = t('No data in this range.', 'لا توجد بيانات في هذه الفترة.');
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-4">
-      <Nav />
-      <h1 className="text-2xl font-bold">{t('Accounting reports', 'التقارير المحاسبية')}</h1>
+    <AppShell title={t('Reports', 'التقارير')} subtitle={t('Month-end figures for invoicing companies and paying restaurants.', 'أرقام نهاية الشهر لفوترة الشركات ودفع المطاعم.')}
+      actions={<><a className="btn-ghost" href={`/api/reports?${qs}&format=csv`}><Download size={16} />CSV</a><button className="btn-ghost" onClick={() => window.print()}><Printer size={16} />PDF</button></>}>
       <div className="no-print flex flex-wrap items-end gap-3">
-        <div className="flex gap-2">
-          <button className={type === 'companies' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setType('companies')}>{t('Company invoices', 'فواتير الشركات')}</button>
-          <button className={type === 'restaurants' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setType('restaurants')}>{t('Restaurant payouts', 'مستحقات المطاعم')}</button>
+        <div className="inline-flex rounded-xl bg-ink/5 p-1">
+          <button className={`rounded-lg px-4 py-2 text-sm font-semibold ${type === 'companies' ? 'bg-white shadow-sm' : 'text-ink/60'}`} onClick={() => setType('companies')}>{t('Company invoices', 'فواتير الشركات')}</button>
+          <button className={`rounded-lg px-4 py-2 text-sm font-semibold ${type === 'restaurants' ? 'bg-white shadow-sm' : 'text-ink/60'}`} onClick={() => setType('restaurants')}>{t('Restaurant statements', 'كشوف المطاعم')}</button>
         </div>
-        <div><label className="label">{t('From', 'من')}</label><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-        <div><label className="label">{t('To', 'إلى')}</label><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-        <a className="btn-ghost" href={`/api/reports?${qs}&format=csv`}><Download size={16} />CSV</a>
-        <button className="btn-ghost" onClick={() => window.print()}><Printer size={16} />PDF</button>
+        <Field label={t('From', 'من')}><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label={t('To', 'إلى')}><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
       </div>
-      <h2 className="hidden print:block text-lg font-semibold">{type === 'companies' ? 'Client company invoice report' : 'Partner restaurant payout statement'} · {from} → {to}</h2>
-      {data.summary && <><h3 className="font-semibold">{t('Summary', 'الملخص')}</h3><Table rows={data.summary} /></>}
-      <h3 className="font-semibold">{type === 'companies' ? t('By company', 'حسب الشركة') : t('Itemized redemptions', 'تفاصيل العمليات')}</h3>
-      <Table rows={data.rows} />
-    </main>
+      <h2 className="hidden text-lg font-bold print:block">{type === 'companies' ? 'Client company invoice report' : 'Partner restaurant payout statement'} · {from} → {to}</h2>
+      {data.summary && <section className="card !p-0"><h3 className="border-b border-ink/10 p-4 font-bold">{t('Summary', 'الملخص')}</h3><Table rows={data.summary} empty={empty} /></section>}
+      <section className="card !p-0"><h3 className="border-b border-ink/10 p-4 font-bold">{type === 'companies' ? t('By company', 'حسب الشركة') : t('Itemized meals and reversals', 'تفاصيل الوجبات والاسترجاعات')}</h3><Table rows={data.rows} empty={empty} /></section>
+    </AppShell>
   );
 }

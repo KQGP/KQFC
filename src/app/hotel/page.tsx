@@ -1,207 +1,206 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { MessageCircle, Plus, Ban, CalendarPlus, X, Copy, Search } from 'lucide-react';
+import { CalendarPlus, Copy, MessageCircle, Plus, RefreshCw, Search, Ban, Undo2 } from 'lucide-react';
 import { useLang } from '@/components/Lang';
-import Nav from '@/components/Nav';
+import AppShell from '@/components/AppShell';
+import { Badge, Field, Modal, Stat, useUI } from '@/components/ui';
+import { api } from '@/lib/client';
 
 type Co = { id: string; name: string };
 type W = { id: string; guestName: string; roomOrRef: string; company: string; balance: string; initial: string; status: string; expiresAt: string };
-type Tot = { company: string; passes: number; balance: string };
-type Issued = { url: string; qr: string; guest: string };
-type Detail = {
-  url: string;
-  wallet: { id: string; token: string; guestName: string; roomOrRef: string; company: string; balance: string; initial: string; status: string; expiresAt: string };
-  transactions: { id: string; at: string; type: string; amount: string; status: string; restaurant: string | null; reason: string | null }[];
-};
+type Tx = { id: string; at: string; type: string; amount: string; status: string; restaurant: string | null; reason: string | null; actor: string | null; reversed: boolean };
+type Detail = { url: string; wallet: { id: string; guestName: string; roomOrRef: string; company: string; balance: string; initial: string; status: string; expiresAt: string; token: string }; transactions: Tx[] };
 
 export default function Hotel() {
   const { t, lang } = useLang();
+  const { confirm, prompt, toast } = useUI();
   const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
   const [companies, setCompanies] = useState<Co[]>([]);
-  const [list, setList] = useState<{ wallets: W[]; totals: Tot[] }>({ wallets: [], totals: [] });
+  const [list, setList] = useState<{ wallets: W[]; totals: { company: string; passes: number; balance: string }[] }>({ wallets: [], totals: [] });
   const [view, setView] = useState<'active' | 'all'>('active');
   const [q, setQ] = useState('');
-  const [f, setF] = useState({ companyName: '', guestName: '', roomOrRef: '', amount: '', days: 1, custom: '' });
+  const [f, setF] = useState({ companyId: '', guestName: '', roomOrRef: '', amount: '', days: 1, custom: '' });
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [issued, setIssued] = useState<Issued | null>(null);
-  const [phone, setPhone] = useState('');
+  const [issued, setIssued] = useState<{ url: string; qr: string; guest: string } | null>(null);
   const [sel, setSel] = useState<Detail | null>(null);
   const [mode, setMode] = useState<'link' | 'scan'>('link');
-  const [qrLink, setQrLink] = useState('');
-  const [qrScan, setQrScan] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [qrs, setQrs] = useState({ link: '', scan: '' });
+  const [phone, setPhone] = useState('');
 
-  const load = async () => { const r = await fetch(`/api/passes/list?status=${view}`); if (r.ok) setList(await r.json()); };
-  useEffect(() => { fetch('/api/companies').then((r) => r.json()).then((c: Co[]) => setCompanies(c)); }, []);
-  useEffect(() => { load(); const i = setInterval(load, 15000); return () => clearInterval(i); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && setSel(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
+  const load = useCallback(async () => { const r = await api(`/api/passes/list?status=${view}`); if (r.ok) setList(r.data); }, [view]);
+  useEffect(() => { api('/api/companies?active=1').then((r) => r.ok && setCompanies(r.data)); }, []);
+  useEffect(() => { load(); const i = setInterval(load, 20000); return () => clearInterval(i); }, [load]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
-    const body: any = { companyName: f.companyName, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount };
-    if (f.custom) body.expiresAt = new Date(f.custom).toISOString(); else body.days = f.days;
-    const r = await fetch('/api/passes/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json(); setBusy(false);
-    if (!r.ok) return setErr(j.error);
-    setIssued({ url: j.url, qr: await QRCode.toDataURL(j.url, { width: 360, margin: 1 }), guest: f.guestName });
-    setF({ ...f, guestName: '', roomOrRef: '', amount: '', custom: '' });
-    load(); fetch('/api/companies').then((r) => r.json()).then(setCompanies);
-  }
-
-  async function openRecord(id: string) {
-    const r = await fetch(`/api/passes/detail?id=${id}`);
-    if (!r.ok) return;
-    const d: Detail = await r.json();
-    setQrLink(await QRCode.toDataURL(d.url, { width: 360, margin: 1 }));
-    setQrScan(await QRCode.toDataURL(d.wallet.token, { width: 360, margin: 2, errorCorrectionLevel: 'M' }));
-    setSel((prev) => { if (!prev || prev.wallet.id !== id) { setMode('link'); setPhone(''); setCopied(false); } return d; });
-  }
-
-  async function adjust(id: string, action: 'TOPUP' | 'REVOKE' | 'EXTEND') {
-    let amount: string | undefined;
-    if (action === 'TOPUP') { amount = prompt(t('Top-up amount (SAR)', 'مبلغ الشحن (ريال)')) ?? ''; if (!amount) return; }
-    else if (action === 'EXTEND') { amount = prompt(t('Extend by how many days?', 'تمديد كم يوماً؟'), '1') ?? ''; if (!amount) return; }
-    else if (!confirm(t('Revoke this pass and void its balance?', 'إلغاء البطاقة وإبطال رصيدها؟'))) return;
-    const r = await fetch('/api/passes/adjust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action, amount }) });
-    if (!r.ok) { alert((await r.json()).error); return; }
-    load(); if (sel?.wallet.id === id) openRecord(id);
-  }
-
+  const statusTone = (s: string) => (s === 'ACTIVE' ? 'ok' : s === 'SUSPENDED' ? 'bad' : 'muted') as 'ok' | 'bad' | 'muted';
   const statusLabel = (s: string) => ({ ACTIVE: t('Active', 'نشطة'), EXPIRED: t('Expired', 'منتهية'), SUSPENDED: t('Revoked', 'ملغاة') } as Record<string, string>)[s] ?? s;
-  const statusCls = (s: string) => (s === 'ACTIVE' ? 'bg-ok/15 text-ok' : s === 'EXPIRED' ? 'bg-ink/10' : 'bg-bad/15 text-bad');
-  const typeLabel = (x: string) => ({ ISSUANCE: t('Credit added', 'إضافة رصيد'), REDEMPTION: t('Meal', 'وجبة'), EXPIRY_VOID: t('Voided', 'إبطال') } as Record<string, string>)[x] ?? x;
-  const wa = (url: string, ph: string) => `https://wa.me/${ph.replace(/\D/g, '')}?text=${encodeURIComponent((lang === 'ar' ? 'بطاقة وجباتك: ' : 'Your meal card: ') + url)}`;
+  const typeLabel = (x: string) => ({ ISSUANCE: t('Credit added', 'إضافة رصيد'), REDEMPTION: t('Meal', 'وجبة'), EXPIRY_VOID: t('Voided', 'إبطال'), REVERSAL: t('Reversal', 'استرجاع') } as Record<string, string>)[x] ?? x;
+  const wa = (url: string) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent((lang === 'ar' ? 'بطاقة وجباتك: ' : 'Your meal card: ') + url)}`;
   const shown = list.wallets.filter((w) => `${w.guestName} ${w.roomOrRef} ${w.company}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const totalCredit = list.totals.reduce((s, x) => s + Number(x.balance), 0);
+
+  async function issue(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    const body: Record<string, unknown> = { companyId: f.companyId, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount };
+    if (f.custom) body.expiresAt = new Date(f.custom).toISOString(); else body.days = f.days;
+    const r = await api('/api/passes/create', { body }); setBusy(false);
+    if (!r.ok) return toast(r.data.error, 'bad');
+    setPhone(''); setIssued({ url: r.data.url, qr: await QRCode.toDataURL(r.data.url, { width: 420, margin: 1 }), guest: f.guestName });
+    setF({ ...f, guestName: '', roomOrRef: '', amount: '', custom: '' }); load();
+  }
+
+  async function openRecord(id: string, keepMode = false) {
+    const r = await api<Detail>(`/api/passes/detail?id=${id}`);
+    if (!r.ok) return toast(t('Could not open this record', 'تعذر فتح السجل'), 'bad');
+    setQrs({ link: await QRCode.toDataURL(r.data.url, { width: 420, margin: 1 }), scan: await QRCode.toDataURL(r.data.wallet.token, { width: 420, margin: 2, errorCorrectionLevel: 'M' }) });
+    if (!keepMode) { setMode('link'); setPhone(''); }
+    setSel(r.data);
+  }
+
+  async function act(action: 'TOPUP' | 'EXTEND' | 'REVOKE' | 'REPLACE_QR') {
+    if (!sel) return; const id = sel.wallet.id; let amount: string | undefined;
+    if (action === 'TOPUP') { const v = await prompt({ title: t('Top up', 'شحن'), label: t('Amount (SAR)', 'المبلغ (ريال)'), inputMode: 'decimal' }); if (!v) return; amount = v; }
+    if (action === 'EXTEND') { const v = await prompt({ title: t('Extend expiry', 'تمديد الانتهاء'), label: t('Extra days', 'أيام إضافية'), defaultValue: '1', inputMode: 'numeric' }); if (!v) return; amount = v; }
+    if (action === 'REVOKE' && !(await confirm({ title: t('Revoke this pass?', 'إلغاء هذه البطاقة؟'), message: t('The remaining balance is voided and the guest can no longer pay.', 'سيُبطل الرصيد المتبقي ولن يتمكن الضيف من الدفع.'), confirmText: t('Revoke', 'إلغاء البطاقة'), danger: true }))) return;
+    if (action === 'REPLACE_QR' && !(await confirm({ title: t('Replace the QR code?', 'استبدال رمز QR؟'), message: t('A new QR is created. The old one stops working immediately, so share the new link with the guest.', 'سيُنشأ رمز جديد ويتوقف القديم فوراً، شارك الرابط الجديد مع الضيف.'), confirmText: t('Replace QR', 'استبدال الرمز') }))) return;
+    const r = await api('/api/passes/adjust', { body: { id, action, amount } });
+    if (!r.ok) return toast(r.data.error, 'bad');
+    toast(action === 'REPLACE_QR' ? t('New QR created. The old one is disabled.', 'تم إنشاء رمز جديد وتعطيل القديم.') : t('Done', 'تم'));
+    load(); openRecord(id, action !== 'REPLACE_QR');
+  }
+
+  async function voidTx(x: Tx) {
+    if (!sel) return;
+    if (!(await confirm({ title: t('Void this charge?', 'إلغاء هذه العملية؟'), message: t(`${x.amount} SAR at ${x.restaurant} goes back to the guest and is removed from the restaurant's balance.`, `يعود مبلغ ${x.amount} ريال (${x.restaurant}) إلى الضيف ويُخصم من رصيد المطعم.`), confirmText: t('Void charge', 'إلغاء العملية'), danger: true }))) return;
+    const r = await api('/api/passes/reverse', { body: { txId: x.id } });
+    if (!r.ok) return toast(r.data.error, 'bad');
+    toast(r.data.restored ? t('Charge voided and credit returned', 'أُلغيت العملية وأُعيد الرصيد') : t('Charge voided. Credit not returned because the pass is no longer active.', 'أُلغيت العملية ولم يُعد الرصيد لأن البطاقة غير نشطة.'));
+    load(); openRecord(sel.wallet.id, true);
+  }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 p-4">
-      <Nav />
-      <h1 className="text-2xl font-bold">{t('Reception', 'الاستقبال')}</h1>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-          <h2 className="text-lg font-semibold">{t('Issue a meal pass', 'إصدار بطاقة وجبات')}</h2>
-          <div><label className="label">{t('Company', 'الشركة')}</label>
-            <input className="input" required list="company-list" autoComplete="off" value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} />
-            <datalist id="company-list">{companies.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">{t('Guest name', 'اسم الضيف')}</label><input className="input" required value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></div>
-            <div><label className="label">{t('Room / ID', 'الغرفة / الهوية')}</label><input className="input" required value={f.roomOrRef} onChange={(e) => setF({ ...f, roomOrRef: e.target.value })} /></div>
-          </div>
-          <div><label className="label">{t('Meal credit (SAR)', 'رصيد الوجبات (ريال)')}</label><input className="input" required inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
-          <div><span className="label">{t('Stay duration', 'مدة الإقامة')}</span>
-            <div className="flex flex-wrap gap-2">
-              {[1, 2, 3].map((d) => <button type="button" key={d} onClick={() => setF({ ...f, days: d, custom: '' })} className={!f.custom && f.days === d ? 'btn !py-2' : 'btn-ghost !py-2'}>{d} {d === 1 ? t('Day', 'يوم') : t('Days', 'أيام')}</button>)}
-              <input type="datetime-local" className="input !w-auto" value={f.custom} onChange={(e) => setF({ ...f, custom: e.target.value })} aria-label={t('Custom expiry', 'انتهاء مخصص')} />
-            </div></div>
-          {err && <p role="alert" className="text-bad">{err}</p>}
-          <button className="btn w-full" disabled={busy}>{busy ? '…' : t('Issue pass', 'إصدار البطاقة')}</button>
-        </form>
-
-        {issued && (
-          <div className="space-y-3 rounded-xl bg-white p-4 text-center shadow-sm">
-            <h2 className="text-lg font-semibold">{t('Pass ready for', 'البطاقة جاهزة لـ')} {issued.guest}</h2>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={issued.qr} alt="Onboarding QR" className="mx-auto h-72 w-72" />
-            <p className="text-sm">{t('Guest scans this with their phone camera.', 'يمسح الضيف الرمز بكاميرا هاتفه.')}</p>
-            <input className="input" inputMode="tel" placeholder={t('Guest phone with country code, e.g. 9665…', 'رقم الضيف مع رمز الدولة 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <a className="btn w-full" href={wa(issued.url, phone)} target="_blank" rel="noreferrer"><MessageCircle size={18} />{t('Send via WhatsApp', 'إرسال عبر واتساب')}</a>
-          </div>
-        )}
+    <AppShell title={t('Reception', 'الاستقبال')} subtitle={t('Issue meal passes and look after guests’ credit.', 'أصدر بطاقات الوجبات وتابع أرصدة الضيوف.')}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label={t('Active passes', 'بطاقات نشطة')} value={list.totals.reduce((s, x) => s + x.passes, 0)} />
+        <Stat label={t('Unspent credit', 'رصيد غير مستخدم')} value={totalCredit.toFixed(2)} unit="SAR" />
+        <Stat label={t('Companies with credit', 'شركات لديها رصيد')} value={list.totals.length} />
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">{t('Active credit by company', 'الرصيد النشط حسب الشركة')}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {list.totals.map((x) => <div key={x.company} className="rounded-xl bg-white p-4 shadow-sm"><div className="font-semibold">{x.company}</div><div className="text-sm">{x.passes} {t('active passes', 'بطاقة نشطة')}</div><div className="text-2xl font-bold">{x.balance} <span className="text-sm font-medium">SAR</span></div></div>)}
-          {!list.totals.length && <p>{t('No active passes yet. Issue the first one above.', 'لا توجد بطاقات نشطة. أصدر أول بطاقة من الأعلى.')}</p>}
+      <form onSubmit={issue} className="card space-y-4">
+        <h2 className="text-lg font-bold">{t('Issue a meal pass', 'إصدار بطاقة وجبات')}</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label={t('Company', 'الشركة')}>
+            <select className="input" required value={f.companyId} onChange={(e) => setF({ ...f, companyId: e.target.value })}>
+              <option value="" disabled>{companies.length ? t('Select a company…', 'اختر الشركة…') : t('No companies yet', 'لا توجد شركات')}</option>
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label={t('Guest name', 'اسم الضيف')}><input className="input" required value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></Field>
+          <Field label={t('Room / ID', 'الغرفة / الهوية')}><input className="input" required value={f.roomOrRef} onChange={(e) => setF({ ...f, roomOrRef: e.target.value })} /></Field>
+          <Field label={t('Meal credit (SAR)', 'رصيد الوجبات (ريال)')}><input className="input" required inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         </div>
+        {!companies.length && <p className="text-sm text-warn">{t('An administrator must add companies first (Administration → Companies).', 'يجب أن يضيف المدير الشركات أولاً (الإدارة ← الشركات).')}</p>}
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex gap-2">{[1, 2, 3].map((d) => <button type="button" key={d} onClick={() => setF({ ...f, days: d, custom: '' })} className={`btn-sm ${!f.custom && f.days === d ? 'btn' : 'btn-ghost'}`}>{d} {d === 1 ? t('day', 'يوم') : t('days', 'أيام')}</button>)}</div>
+          <input type="datetime-local" className="input !w-auto" aria-label={t('Custom expiry', 'انتهاء مخصص')} value={f.custom} onChange={(e) => setF({ ...f, custom: e.target.value })} />
+          <button className="btn ms-auto" disabled={busy || !f.companyId}>{busy ? '…' : t('Issue pass', 'إصدار البطاقة')}</button>
+        </div>
+      </form>
 
-        <h2 className="pt-4 text-lg font-semibold">{t('Pass records', 'سجل البطاقات')}</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[12rem] flex-1">
-            <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 opacity-50" />
-            <input className="input !ps-9" placeholder={t('Search guest, room or company', 'ابحث بالضيف أو الغرفة أو الشركة')} value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <button className={view === 'active' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setView('active')}>{t('Active', 'النشطة')}</button>
-          <button className={view === 'all' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setView('all')}>{t('All records', 'كل السجلات')}</button>
+      <section className="card !p-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-ink/10 p-4">
+          <h2 className="me-auto text-lg font-bold">{t('Pass records', 'سجل البطاقات')}</h2>
+          <div className="relative w-full sm:w-72"><Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink/40" /><input className="input !ps-9" placeholder={t('Search guest, room or company', 'ابحث بالضيف أو الغرفة أو الشركة')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="flex gap-2"><button className={`btn-sm ${view === 'active' ? 'btn' : 'btn-ghost'}`} onClick={() => setView('active')}>{t('Active', 'النشطة')}</button><button className={`btn-sm ${view === 'all' ? 'btn' : 'btn-ghost'}`} onClick={() => setView('all')}>{t('All records', 'كل السجلات')}</button></div>
         </div>
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b">{[t('Guest', 'الضيف'), t('Room/ID', 'الغرفة'), t('Company', 'الشركة'), t('Balance', 'الرصيد'), t('Status', 'الحالة'), t('Expires', 'ينتهي')].map((h) => <th key={h} className="p-3 text-start font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{shown.map((w) => (
-              <tr key={w.id} tabIndex={0} onClick={() => openRecord(w.id)} onKeyDown={(e) => e.key === 'Enter' && openRecord(w.id)} className="cursor-pointer border-b last:border-0 hover:bg-ink/5 focus-visible:bg-ink/5">
-                <td className="p-3 font-medium">{w.guestName}</td><td className="p-3">{w.roomOrRef}</td><td className="p-3">{w.company}</td>
-                <td className="p-3 font-semibold tabular-nums">{w.balance} / {w.initial}</td>
-                <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusCls(w.status)}`}>{statusLabel(w.status)}</span></td>
-                <td className="p-3">{new Date(w.expiresAt).toLocaleString(loc)}</td>
-              </tr>))}
-              {!shown.length && <tr><td colSpan={6} className="p-6 text-center">{t('No records found.', 'لا توجد سجلات.')}</td></tr>}
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr>{[t('Guest', 'الضيف'), t('Room/ID', 'الغرفة'), t('Company', 'الشركة'), t('Balance', 'الرصيد'), t('Status', 'الحالة'), t('Expires', 'ينتهي')].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {shown.map((w) => (
+                <tr key={w.id} tabIndex={0} onClick={() => openRecord(w.id)} onKeyDown={(e) => e.key === 'Enter' && openRecord(w.id)} className="cursor-pointer hover:bg-ink/[.03] focus-visible:bg-ink/[.03]">
+                  <td className="font-semibold">{w.guestName}</td><td>{w.roomOrRef}</td><td>{w.company}</td>
+                  <td className="tabular-nums"><b>{w.balance}</b> <span className="text-ink/50">/ {w.initial}</span></td>
+                  <td><Badge tone={statusTone(w.status)}>{statusLabel(w.status)}</Badge></td>
+                  <td className="whitespace-nowrap text-ink/70">{new Date(w.expiresAt).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={6} className="py-10 text-center text-ink/50">{t('No records found.', 'لا توجد سجلات.')}</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="text-sm opacity-70">{t('Select a record to see its QR code, history and actions.', 'اختر سجلاً لعرض الرمز والسجل والإجراءات.')}</p>
+        <p className="border-t border-ink/10 p-3 text-xs text-ink/50">{t('Select a record to see its QR code, history and actions.', 'اختر سجلاً لعرض الرمز والسجل والإجراءات.')}</p>
       </section>
 
+      {issued && (
+        <Modal title={t('Pass ready', 'البطاقة جاهزة') + ' · ' + issued.guest} onClose={() => setIssued(null)}>
+          <div className="space-y-3 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={issued.qr} alt="QR" className="mx-auto h-64 w-64" />
+            <p className="text-sm text-ink/70">{t('The guest scans this with their phone camera to open their meal card.', 'يمسح الضيف الرمز بكاميرا هاتفه لفتح بطاقة الوجبات.')}</p>
+            <div className="flex gap-2"><input readOnly className="input !text-xs" value={issued.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn-ghost" onClick={() => { navigator.clipboard.writeText(issued.url); toast(t('Link copied', 'تم نسخ الرابط')); }}><Copy size={16} /></button></div>
+            <div className="flex gap-2"><input className="input" inputMode="tel" placeholder={t('Guest phone, e.g. 9665…', 'رقم الضيف 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} /><a className="btn" href={wa(issued.url)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a></div>
+          </div>
+        </Modal>
+      )}
+
       {sel && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" onClick={() => setSel(null)}>
-          <div className="my-8 w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xl font-bold">{sel.wallet.guestName}</div>
-                <div className="text-sm">{sel.wallet.company} · {sel.wallet.roomOrRef}</div>
-              </div>
-              <button aria-label={t('Close', 'إغلاق')} className="btn-ghost !p-2" onClick={() => setSel(null)}><X size={18} /></button>
+        <Modal wide title={sel.wallet.guestName} onClose={() => setSel(null)}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm text-ink/70">{sel.wallet.company} · {sel.wallet.roomOrRef}</div>
+              <Badge tone={statusTone(sel.wallet.status)}>{statusLabel(sel.wallet.status)}</Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-3xl font-bold tabular-nums">{sel.wallet.balance} <span className="text-base font-medium">/ {sel.wallet.initial} SAR</span></span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusCls(sel.wallet.status)}`}>{statusLabel(sel.wallet.status)}</span>
-            </div>
-            <div className="text-sm">{t('Expires', 'ينتهي')}: {new Date(sel.wallet.expiresAt).toLocaleString(loc)}</div>
-
-            <div className="flex gap-2">
-              <button className={mode === 'link' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setMode('link')}>{t('Guest link QR', 'رمز رابط الضيف')}</button>
-              <button className={mode === 'scan' ? 'btn !py-2' : 'btn-ghost !py-2'} onClick={() => setMode('scan')}>{t('Cashier scan code', 'رمز مسح الكاشير')}</button>
-            </div>
-            <div className="text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mode === 'link' ? qrLink : qrScan} alt="QR" className="mx-auto h-64 w-64" />
-              <p className="mt-1 text-xs opacity-70">{mode === 'link' ? t('The guest scans this with their phone camera to open their card.', 'يمسحه الضيف بالكاميرا لفتح بطاقته.') : t('This is the code the cashier scans to take payment.', 'هذا الرمز الذي يمسحه الكاشير للدفع.')}</p>
-            </div>
-            <div className="flex gap-2">
-              <input readOnly className="input !py-2 text-xs" value={sel.url} onFocus={(e) => e.currentTarget.select()} />
-              <button className="btn-ghost !px-3" onClick={() => { navigator.clipboard.writeText(sel.url); setCopied(true); }}><Copy size={16} />{copied ? t('Copied', 'تم النسخ') : t('Copy', 'نسخ')}</button>
-            </div>
-            <div className="flex gap-2">
-              <input className="input !py-2" inputMode="tel" placeholder={t('Guest phone, e.g. 9665…', 'رقم الضيف 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} />
-              <a className="btn !px-3" href={wa(sel.url, phone)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div className="text-4xl font-bold tabular-nums">{sel.wallet.balance}<span className="ms-2 text-base font-medium text-ink/50">/ {sel.wallet.initial} SAR</span></div>
+              <div className="text-sm text-ink/60">{t('Expires', 'ينتهي')}: {new Date(sel.wallet.expiresAt).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' })}</div>
             </div>
 
-            {sel.wallet.status === 'ACTIVE' && (
-              <div className="flex flex-wrap gap-2">
-                <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'TOPUP')}><Plus size={16} />{t('Top up', 'شحن')}</button>
-                <button className="btn-ghost" onClick={() => adjust(sel.wallet.id, 'EXTEND')}><CalendarPlus size={16} />{t('Extend', 'تمديد')}</button>
-                <button className="btn-ghost text-bad" onClick={() => adjust(sel.wallet.id, 'REVOKE')}><Ban size={16} />{t('Revoke', 'إلغاء')}</button>
+            <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+              <div className="text-center">
+                <div className="mb-2 inline-flex rounded-xl bg-ink/5 p-1">
+                  <button className={`rounded-lg px-3 py-1 text-xs font-semibold ${mode === 'link' ? 'bg-white shadow-sm' : 'text-ink/60'}`} onClick={() => setMode('link')}>{t('Guest link', 'رابط الضيف')}</button>
+                  <button className={`rounded-lg px-3 py-1 text-xs font-semibold ${mode === 'scan' ? 'bg-white shadow-sm' : 'text-ink/60'}`} onClick={() => setMode('scan')}>{t('Cashier code', 'رمز الكاشير')}</button>
+                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mode === 'link' ? qrs.link : qrs.scan} alt="QR" className="mx-auto h-52 w-52 rounded-xl border border-ink/10" />
+                <p className="mx-auto mt-1 max-w-[13rem] text-xs text-ink/50">{mode === 'link' ? t('Guest scans to open their card.', 'يمسحه الضيف لفتح بطاقته.') : t('The code the cashier scans to take payment.', 'الرمز الذي يمسحه الكاشير للدفع.')}</p>
               </div>
-            )}
+              <div className="space-y-3">
+                <div className="flex gap-2"><input readOnly className="input !text-xs" value={sel.url} onFocus={(e) => e.currentTarget.select()} /><button className="btn-ghost" onClick={() => { navigator.clipboard.writeText(sel.url); toast(t('Link copied', 'تم نسخ الرابط')); }}><Copy size={16} /></button></div>
+                <div className="flex gap-2"><input className="input" inputMode="tel" placeholder={t('Guest phone, e.g. 9665…', 'رقم الضيف 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} /><a className="btn" href={wa(sel.url)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a></div>
+                {sel.wallet.status === 'ACTIVE' && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button className="btn-ghost btn-sm" onClick={() => act('TOPUP')}><Plus size={14} />{t('Top up', 'شحن')}</button>
+                    <button className="btn-ghost btn-sm" onClick={() => act('EXTEND')}><CalendarPlus size={14} />{t('Extend', 'تمديد')}</button>
+                    <button className="btn-ghost btn-sm" onClick={() => act('REPLACE_QR')}><RefreshCw size={14} />{t('Replace QR', 'استبدال الرمز')}</button>
+                    <button className="btn-danger btn-sm" onClick={() => act('REVOKE')}><Ban size={14} />{t('Revoke', 'إلغاء')}</button>
+                  </div>
+                )}
+              </div>
+            </div>
 
             <div>
-              <h3 className="mb-1 font-semibold">{t('History', 'السجل')}</h3>
-              <ul className="divide-y rounded-lg border">
+              <h3 className="mb-2 text-sm font-bold">{t('History', 'السجل')}</h3>
+              <ul className="divide-y divide-ink/10 rounded-xl border border-ink/10">
                 {sel.transactions.map((x) => (
-                  <li key={x.id} className="flex items-center justify-between gap-2 p-2 text-sm">
-                    <div><div className="font-medium">{typeLabel(x.type)}{x.restaurant ? ` · ${x.restaurant}` : ''}</div>
-                      <div className="text-xs opacity-70">{new Date(x.at).toLocaleString(loc)}{x.reason ? ` · ${x.reason}` : ''}</div></div>
-                    <div className={`font-bold tabular-nums ${x.status === 'DECLINED' ? 'text-bad line-through' : x.type === 'REDEMPTION' || x.type === 'EXPIRY_VOID' ? '' : 'text-ok'}`}>{x.type === 'ISSUANCE' ? '+' : x.type === 'REDEMPTION' && x.status === 'APPROVED' ? '−' : ''}{x.amount}</div>
-                  </li>))}
-                {!sel.transactions.length && <li className="p-3 text-center text-sm">{t('No activity yet.', 'لا يوجد نشاط.')}</li>}
+                  <li key={x.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-semibold">{typeLabel(x.type)}{x.restaurant ? ` · ${x.restaurant}` : ''} {x.reversed && <Badge tone="warn">{t('Voided', 'ملغاة')}</Badge>} {x.status === 'DECLINED' && <Badge tone="bad">{t('Declined', 'مرفوضة')}</Badge>}</div>
+                      <div className="text-xs text-ink/50">{new Date(x.at).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' })}{x.actor ? ` · ${x.actor}` : ''}{x.reason ? ` · ${x.reason}` : ''}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`font-bold tabular-nums ${x.status === 'DECLINED' || x.reversed ? 'text-ink/40 line-through' : x.type === 'ISSUANCE' || x.type === 'REVERSAL' ? 'text-ok' : ''}`}>{x.type === 'ISSUANCE' || x.type === 'REVERSAL' ? '+' : x.type === 'REDEMPTION' && x.status === 'APPROVED' ? '−' : ''}{x.amount}</span>
+                      {x.type === 'REDEMPTION' && x.status === 'APPROVED' && !x.reversed && <button className="btn-danger btn-sm" onClick={() => voidTx(x)}><Undo2 size={12} />{t('Void', 'إلغاء')}</button>}
+                    </div>
+                  </li>
+                ))}
+                {!sel.transactions.length && <li className="p-4 text-center text-sm text-ink/50">{t('No activity yet.', 'لا يوجد نشاط.')}</li>}
               </ul>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
-    </main>
+    </AppShell>
   );
 }

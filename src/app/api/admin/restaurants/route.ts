@@ -2,20 +2,27 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/db';
 import { fmt } from '@/lib/money';
+import { audit, guard } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 const CODE = /^[A-Za-z0-9_-]{1,20}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const fail = (e: any) => NextResponse.json({ error: e.message ?? 'Failed' }, { status: 400 });
+
+async function checkCode(code: string, selfId?: string) {
+  if (!CODE.test(code) || UUID.test(code)) throw new Error('ID can only use letters, numbers, - and _ (max 20)');
+  const other = await prisma.restaurant.findUnique({ where: { code } });
+  if (other && other.id !== selfId) throw new Error('That ID is already used');
+}
 
 export async function GET() {
-  const rs = await prisma.restaurant.findMany({ orderBy: { createdAt: 'asc' }, include: { settlements: { orderBy: { createdAt: 'desc' }, take: 3 } } });
-  return NextResponse.json(rs.map((r) => ({
-    id: r.id, code: r.code, name: r.name, payable: fmt(r.payableBalance),
-    settlements: r.settlements.map((s) => ({ at: s.createdAt, amount: fmt(s.amount), note: s.note }))
-  })));
+  const g = await guard(['ADMIN']); if (g.res) return g.res;
+  const rs = await prisma.restaurant.findMany({ orderBy: { createdAt: 'asc' }, include: { _count: { select: { transactions: true, settlements: true } } } });
+  return NextResponse.json(rs.map((r) => ({ id: r.id, code: r.code, name: r.name, active: r.active, payable: fmt(r.payableBalance), used: r._count.transactions + r._count.settlements > 0 })));
 }
 
 export async function POST(req: Request) {
+  const g = await guard(['ADMIN']); if (g.res) return g.res;
   try {
     const b = await req.json();
     const name = String(b.name ?? '').trim();
@@ -23,33 +30,49 @@ export async function POST(req: Request) {
     if (!name) throw new Error('Name is required');
     if (pin.length < 4 || pin.length > 20) throw new Error('Password must be 4 to 20 characters');
     let code = String(b.code ?? '').trim();
-    if (code) {
-      if (!CODE.test(code) || UUID.test(code)) throw new Error('ID can only use letters, numbers, - and _ (max 20)');
-      if (await prisma.restaurant.findUnique({ where: { code } })) throw new Error('That ID is already used');
-    } else {
+    if (code) await checkCode(code);
+    else {
       const all = await prisma.restaurant.findMany({ select: { code: true } });
       code = String(Math.max(0, ...all.map((x) => (/^\d+$/.test(x.code ?? '') ? Number(x.code) : 0))) + 1);
     }
     const r = await prisma.restaurant.create({ data: { name, code, pinCode: await bcrypt.hash(pin, 10) } });
+    await audit(g.s, 'restaurant.create', `${r.name} (ID ${r.code})`);
     return NextResponse.json({ id: r.id, code: r.code, name: r.name });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message ?? 'Failed' }, { status: 400 });
-  }
+  } catch (e) { return fail(e); }
 }
 
 export async function PATCH(req: Request) {
+  const g = await guard(['ADMIN']); if (g.res) return g.res;
   try {
     const b = await req.json();
-    const data: { pinCode?: string; name?: string } = {};
+    const cur = await prisma.restaurant.findUnique({ where: { id: String(b.id) } });
+    if (!cur) throw new Error('Restaurant not found');
+    const data: { name?: string; code?: string; pinCode?: string; active?: boolean; sessionVersion?: { increment: number } } = {};
+    const actions: string[] = [];
+    if (b.name !== undefined) { const n = String(b.name).trim(); if (!n) throw new Error('Name is required'); if (n !== cur.name) { data.name = n; actions.push('restaurant.rename'); } }
+    if (b.code !== undefined) { const c = String(b.code).trim(); if (c !== cur.code) { await checkCode(c, cur.id); data.code = c; actions.push('restaurant.change_id'); } }
     if (b.pin !== undefined) {
       const pin = String(b.pin);
       if (pin.length < 4 || pin.length > 20) throw new Error('Password must be 4 to 20 characters');
-      data.pinCode = await bcrypt.hash(pin, 10);
+      data.pinCode = await bcrypt.hash(pin, 10); data.sessionVersion = { increment: 1 }; actions.push('restaurant.reset_password');
     }
-    if (b.name !== undefined) { if (!String(b.name).trim()) throw new Error('Name is required'); data.name = String(b.name).trim(); }
-    await prisma.restaurant.update({ where: { id: String(b.id) }, data });
+    if (b.active !== undefined && !!b.active !== cur.active) { data.active = !!b.active; data.sessionVersion = { increment: 1 }; actions.push(b.active ? 'restaurant.enable' : 'restaurant.disable'); }
+    if (!actions.length) return NextResponse.json({ ok: true });
+    await prisma.restaurant.update({ where: { id: cur.id }, data });
+    for (const a of actions) await audit(g.s, a, `${cur.name} (ID ${cur.code})`);
     return NextResponse.json({ ok: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message ?? 'Failed' }, { status: 400 });
-  }
+  } catch (e) { return fail(e); }
+}
+
+export async function DELETE(req: Request) {
+  const g = await guard(['ADMIN']); if (g.res) return g.res;
+  try {
+    const { id } = await req.json();
+    const r = await prisma.restaurant.findUnique({ where: { id: String(id) }, include: { _count: { select: { transactions: true, settlements: true } } } });
+    if (!r) throw new Error('Restaurant not found');
+    if (r._count.transactions + r._count.settlements > 0) throw new Error('This restaurant has history, so it cannot be deleted. Disable it instead.');
+    await prisma.restaurant.delete({ where: { id: r.id } });
+    await audit(g.s, 'restaurant.delete', `${r.name} (ID ${r.code})`);
+    return NextResponse.json({ ok: true });
+  } catch (e) { return fail(e); }
 }
