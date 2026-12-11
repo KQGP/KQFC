@@ -6,9 +6,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const g = await guard(['ADMIN', 'ACCOUNTANT']); if (g.res) return g.res;
-  const rs = await prisma.restaurant.findMany({ orderBy: { createdAt: 'asc' }, include: { settlements: { orderBy: { createdAt: 'desc' }, take: 5 } } });
+  const rs = await prisma.restaurant.findMany({ orderBy: { createdAt: 'asc' }, include: { settlements: { orderBy: { createdAt: 'desc' }, take: 3 } } });
   return NextResponse.json(rs.map((r) => ({
     id: r.id, code: r.code, name: r.name, active: r.active, payable: fmt(r.payableBalance),
-    settlements: r.settlements.map((s) => ({ at: s.createdAt, amount: fmt(s.amount), note: s.note }))
+    settlements: r.settlements.map((s) => ({ id: s.id, number: s.number, at: s.createdAt, amount: fmt(s.amount), note: s.note }))
   })));
 }

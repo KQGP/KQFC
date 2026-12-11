@@ -4,8 +4,8 @@ import QRCode from 'qrcode';
 import { Download } from 'lucide-react';
 import { useLang, LangToggle } from '@/components/Lang';
 
-type H = { id: string; at: string; kind: string; amount: string; restaurant: string };
-type S = { balance: string; status: string; expiresAt: string; history: H[] };
+type H = { id: string; at: string; amount: string; restaurant: string; cancelled: boolean };
+type S = { balance: string; status: string; stopReason: string | null; expiresAt: string; history: H[] };
 
 function countdown(to: string, t: (a: string, b: string) => string) {
   const ms = new Date(to).getTime() - Date.now();
@@ -42,7 +42,7 @@ export default function PassCard({ token, hotel, guest, company, initial }: { to
             <div className="mt-0.5 text-xl font-bold">{guest}</div>
             <div className="mt-5 text-xs font-semibold uppercase tracking-widest text-white/70">{t('Meal balance', 'رصيد الوجبات')}</div>
             <div className="text-5xl font-bold tabular-nums">{s.balance}<span className="ms-2 text-lg font-medium text-white/70">SAR</span></div>
-            <div className="mt-2 text-sm text-white/80">{dead ? (s.status === 'SUSPENDED' ? t('This pass was cancelled', 'تم إلغاء هذه البطاقة') : t('This pass has expired', 'انتهت صلاحية هذه البطاقة')) : `${t('Expires in', 'تنتهي خلال')} ${countdown(s.expiresAt, t)}`}</div>
+            <div className="mt-2 text-sm text-white/80">{dead ? (s.status === 'SUSPENDED' ? (s.stopReason === 'CANCELLED' ? t('This pass was cancelled', 'تم إلغاء هذه البطاقة') : t('This pass is stopped for now. Please contact reception.', 'هذه البطاقة موقوفة حالياً. يرجى مراجعة الاستقبال.')) : t('This pass has expired', 'انتهت صلاحية هذه البطاقة')) : `${t('Expires in', 'تنتهي خلال')} ${countdown(s.expiresAt, t)}`}</div>
           </div>
           <div className="relative border-t-2 border-dashed border-ink/15 px-6 pb-6 pt-5 text-center">
             <div className="absolute -top-3 start-[-12px] h-6 w-6 rounded-full bg-ink" /><div className="absolute -top-3 end-[-12px] h-6 w-6 rounded-full bg-ink" />
@@ -58,8 +58,8 @@ export default function PassCard({ token, hotel, guest, company, initial }: { to
             <ul className="divide-y divide-white/10 text-sm">
               {s.history.map((x) => (
                 <li key={x.id} className="flex items-center justify-between py-2">
-                  <div><div className="font-medium">{x.restaurant}</div><div className="text-xs text-white/50">{new Date(x.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
-                  <div className={`font-bold tabular-nums ${x.kind === 'REVERSAL' ? 'text-emerald-300' : ''}`}>{x.kind === 'REVERSAL' ? '+' : '−'}{x.amount}</div>
+                  <div><div className="font-medium">{x.restaurant}{x.cancelled && <span className="ms-2 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase">{t('Cancelled', 'ملغاة')}</span>}</div><div className="text-xs text-white/50">{new Date(x.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
+                  <div className={`font-bold tabular-nums ${x.cancelled ? 'text-white/40 line-through' : ''}`}>−{x.amount}</div>
                 </li>
               ))}
             </ul>

@@ -5,11 +5,11 @@ export const dynamic = 'force-dynamic';
 
 // Public: the guest card page refreshes balance and recent meals from here.
 export async function GET(_: Request, { params }: { params: { token: string } }) {
-  const w = await prisma.guestWallet.findUnique({ where: { passToken: params.token }, include: { transactions: { where: { status: 'APPROVED', type: { in: ['REDEMPTION', 'REVERSAL'] } }, orderBy: { createdAt: 'desc' }, take: 10, include: { restaurant: true } } } });
+  const w = await prisma.guestWallet.findUnique({ where: { passToken: params.token }, include: { transactions: { where: { status: 'APPROVED', type: 'REDEMPTION' }, orderBy: { createdAt: 'desc' }, take: 10, include: { restaurant: true, reversedBy: true } } } });
   if (!w) return NextResponse.json({ error: 'not found' }, { status: 404 });
   const expired = w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now();
   return NextResponse.json({
-    balance: fmt(w.currentBalance), status: expired ? 'EXPIRED' : w.status, expiresAt: w.expiresAt,
-    history: w.transactions.map((x) => ({ id: x.id, at: x.createdAt, kind: x.type, amount: fmt(x.amount), restaurant: x.restaurant?.name ?? '' }))
+    balance: fmt(w.currentBalance), status: expired ? 'EXPIRED' : w.status, stopReason: w.stopReason, expiresAt: w.expiresAt,
+    history: w.transactions.map((x) => ({ id: x.id, at: x.createdAt, amount: fmt(x.amount), restaurant: x.restaurant?.name ?? '', cancelled: !!x.reversedBy }))
   });
 }

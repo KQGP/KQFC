@@ -24,3 +24,11 @@
 }
 @media print { .no-print { display: none !important; } body { background: #fff; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@page { size: A4; margin: 12mm; }
+@media print {
+  main { padding: 0 !important; }
+  .doc { border: 0 !important; box-shadow: none !important; padding: 0 !important; max-width: none !important; }
+  .card { box-shadow: none; }
+  a[href]::after { content: none !important; }
+}

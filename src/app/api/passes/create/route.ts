@@ -11,7 +11,7 @@ export async function POST(req: Request) {
     if (b.expiresAt) expiresAt = new Date(b.expiresAt);
     else {
       const days = Number(b.days);
-      if (!(days > 0)) throw new Error('Stay duration is required');
+      if (!(days >= 1 && days <= 365)) throw new Error('Days must be between 1 and 365');
       expiresAt = new Date(Date.now() + days * 86400_000);
     }
     if (isNaN(expiresAt.getTime())) throw new Error('Invalid expiry');

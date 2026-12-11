@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, Banknote, BedDouble, Building2, KeyRound, LogOut, Menu, ScrollText, Store, Users, X, type LucideIcon } from 'lucide-react';
+import { Banknote, BedDouble, BookOpen, Building2, FileText, KeyRound, LayoutDashboard, LogOut, Menu, Receipt, ScrollText, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useLang } from './Lang';
 import { api } from '@/lib/client';
 
@@ -10,7 +10,7 @@ type Role = 'ADMIN' | 'ACCOUNTANT' | 'STAFF';
 type Me = { name: string; role: Role; owner: boolean; hotel: string };
 type Item = { href: string; label: string; Icon: LucideIcon };
 
-export default function AppShell({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
+export default function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useLang();
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
@@ -20,7 +20,11 @@ export default function AppShell({ title, subtitle, actions, children }: { title
 
   const groups: { label: string; roles: Role[]; items: Item[] }[] = [
     { label: t('Front desk', 'المكتب الأمامي'), roles: ['ADMIN', 'STAFF'], items: [{ href: '/hotel', label: t('Reception', 'الاستقبال'), Icon: BedDouble }] },
-    { label: t('Accounting', 'المحاسبة'), roles: ['ADMIN', 'ACCOUNTANT'], items: [{ href: '/erp/reports', label: t('Reports', 'التقارير'), Icon: BarChart3 }, { href: '/erp/payouts', label: t('Restaurant payouts', 'مستحقات المطاعم'), Icon: Banknote }] },
+    { label: t('Accounting', 'المحاسبة'), roles: ['ADMIN', 'ACCOUNTANT'], items: [
+      { href: '/erp', label: t('Overview', 'نظرة عامة'), Icon: LayoutDashboard }, { href: '/erp/ledger', label: t('Ledger', 'دفتر العمليات'), Icon: BookOpen },
+      { href: '/erp/statements', label: t('Statements', 'كشوف الحساب'), Icon: FileText }, { href: '/erp/invoices', label: t('Invoices', 'الفواتير'), Icon: Receipt },
+      { href: '/erp/payouts', label: t('Restaurant payouts', 'مستحقات المطاعم'), Icon: Banknote }
+    ] },
     { label: t('Administration', 'الإدارة'), roles: ['ADMIN'], items: [
       { href: '/admin/restaurants', label: t('Restaurants', 'المطاعم'), Icon: Store }, { href: '/admin/companies', label: t('Companies', 'الشركات'), Icon: Building2 },
       { href: '/admin/staff', label: t('Staff accounts', 'حسابات الموظفين'), Icon: Users }, { href: '/admin/audit', label: t('Audit log', 'سجل العمليات'), Icon: ScrollText }
@@ -40,7 +44,7 @@ export default function AppShell({ title, subtitle, actions, children }: { title
           <div key={g.label}>
             <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g.label}</div>
             {g.items.map(({ href, label, Icon }) => {
-              const on = path === href || path.startsWith(href + '/');
+              const on = href === '/erp' ? path === '/erp' : path === href || path.startsWith(href + '/');
               return <Link key={href} href={href} aria-current={on ? 'page' : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${on ? 'bg-white/12 text-white' : 'text-white/70 hover:bg-white/8 hover:text-white'}`}><Icon size={18} className={on ? 'text-accent' : ''} />{label}</Link>;
             })}
           </div>
@@ -71,10 +75,6 @@ export default function AppShell({ title, subtitle, actions, children }: { title
       )}
       <main className="min-w-0 flex-1 p-4 sm:p-8">
         <div className="mx-auto max-w-6xl space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>{subtitle && <p className="mt-1 text-sm text-ink/60">{subtitle}</p>}</div>
-            <div className="no-print flex flex-wrap gap-2">{actions}</div>
-          </div>
           {children}
         </div>
       </main>

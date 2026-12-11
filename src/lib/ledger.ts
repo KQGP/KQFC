@@ -4,12 +4,14 @@ import { prisma } from './db';
 import { D, fmt } from './money';
 import { signPassToken, verifyPassToken } from './tokens';
 
+const TX = { maxWait: 10_000, timeout: 20_000 }; // roomy limits: the pooler adds latency to every statement
+
 export type RedeemResult = {
   status: 'APPROVED' | 'DECLINED'; amount: string; balanceAfter: string | null;
   guestName?: string; reason?: string; replay?: boolean; txId?: string;
 };
 
-type LockedRow = { id: string; guest_name: string; current_balance: Prisma.Decimal; status: string; expires_at: Date; qr_version: number };
+type LockedRow = { id: string; guest_name: string; current_balance: Prisma.Decimal; status: string; expires_at: Date; qr_version: number; stop_reason: string | null };
 
 /** The cashier may scan the pass code itself OR the guest-link QR (https://…/pass/<token>). Accept both. */
 function extractToken(raw: string): string {
@@ -28,7 +30,7 @@ export async function redeem(p: { token: string; amount: string; idempotencyKey:
   return prisma.$transaction(async (tx): Promise<RedeemResult> => {
     // Row lock: concurrent scans of the same pass queue up here.
     const rows = await tx.$queryRaw<LockedRow[]>`
-      SELECT id, guest_name, current_balance, status::text AS status, expires_at, qr_version
+      SELECT id, guest_name, current_balance, status::text AS status, expires_at, qr_version, stop_reason
       FROM guest_wallets WHERE serial_number = ${parsed.sn} FOR UPDATE`;
     const w = rows[0];
     if (!w) return { status: 'DECLINED', amount: fmt(amt), balanceAfter: null, reason: 'Pass not found' };
@@ -40,7 +42,7 @@ export async function redeem(p: { token: string; amount: string; idempotencyKey:
 
     const bal = D(w.current_balance);
     let reason: string | null = null;
-    if (w.status === 'SUSPENDED') reason = 'Pass Suspended';
+    if (w.status === 'SUSPENDED') reason = w.stop_reason === 'CANCELLED' ? 'Pass cancelled' : 'Pass stopped. Contact the hotel.';
     else if (w.status === 'EXPIRED' || w.expires_at.getTime() <= Date.now()) reason = 'Pass Expired';
     else if (bal.lt(amt)) reason = `Insufficient Balance: Only ${fmt(bal)} SAR left`;
 
@@ -54,7 +56,7 @@ export async function redeem(p: { token: string; amount: string; idempotencyKey:
     await tx.restaurant.update({ where: { id: p.restaurantId }, data: { payableBalance: { increment: amt } } });
     const t = await tx.transaction.create({ data: { idempotencyKey: p.idempotencyKey, walletId: w.id, restaurantId: p.restaurantId, type: 'REDEMPTION', amount: amt, balanceAfter: after, status: 'APPROVED' } });
     return { status: 'APPROVED', amount: fmt(amt), balanceAfter: fmt(after), guestName: w.guest_name, txId: t.id };
-  }, { timeout: 10000 });
+  }, TX);
 }
 
 /** Undo a charge by adding a linked REVERSAL entry (the original is never edited). */
@@ -84,7 +86,7 @@ export async function reverseTransaction(p: { txId: string; actor: string; resta
       }
     });
     return { restored: live };
-  });
+  }, TX);
 }
 
 /** Issue a new QR for a pass. The old QR stops working immediately. */
@@ -97,7 +99,7 @@ export async function replaceQr(walletId: string): Promise<string> {
     const token = await signPassToken(w.serial_number, v);
     await tx.guestWallet.update({ where: { id: walletId }, data: { passToken: token, qrVersion: v, updatedAt: new Date() } });
     return token;
-  });
+  }, TX);
 }
 
 export async function createPass(p: { companyId: string; guestName: string; roomOrRef: string; amount: string; expiresAt: Date; actor: string }) {
@@ -122,5 +124,5 @@ export async function createPass(p: { companyId: string; guestName: string; room
     });
     await tx.transaction.create({ data: { idempotencyKey: `issue:${w.id}`, walletId: w.id, type: 'ISSUANCE', amount: amt, balanceAfter: amt, status: 'APPROVED', actor: p.actor } });
     return w;
-  });
+  }, TX);
 }

@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { useLang } from './Lang';
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -26,11 +26,28 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 const TONES = { ok: 'bg-ok/10 text-ok', bad: 'bg-bad/10 text-bad', warn: 'bg-warn/10 text-warn', muted: 'bg-ink/10 text-ink/70', brand: 'bg-brand/10 text-brand' };
 export const Badge = ({ tone = 'muted', children }: { tone?: keyof typeof TONES; children: ReactNode }) => <span className={`badge ${TONES[tone]}`}>{children}</span>;
 
-export const Stat = ({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) => (
+export const Skeleton = ({ className = '' }: { className?: string }) => <div aria-hidden="true" className={`animate-pulse rounded-lg bg-ink/10 ${className}`} />;
+export const Spinner = ({ size = 16 }: { size?: number }) => <Loader2 size={size} className="animate-spin" aria-label="Loading" />;
+
+/** `value={null}` shows a skeleton while data is loading. */
+export const Stat = ({ label, value, unit, hint, tone }: { label: string; value: ReactNode | null; unit?: string; hint?: ReactNode; tone?: 'ok' | 'bad' | 'warn' }) => (
   <div className="card !p-4">
     <div className="text-xs font-semibold uppercase tracking-wide text-ink/60">{label}</div>
-    <div className="mt-1 text-2xl font-bold tabular-nums">{value}{unit && <span className="ms-1 text-sm font-medium text-ink/60">{unit}</span>}</div>
+    {value === null ? <Skeleton className="mt-2 h-8 w-28" /> : <div className={`mt-1 text-2xl font-bold tabular-nums ${tone === 'ok' ? 'text-ok' : tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : ''}`}>{value}{unit && <span className="ms-1 text-sm font-medium text-ink/60">{unit}</span>}</div>}
+    {hint && <div className="mt-0.5 text-xs text-ink/50">{hint}</div>}
   </div>
+);
+
+export const PageHeader = ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) => (
+  <div className="flex flex-wrap items-end justify-between gap-3">
+    <div><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>{subtitle && <p className="mt-1 max-w-2xl text-sm text-ink/60">{subtitle}</p>}</div>
+    <div className="no-print flex flex-wrap gap-2">{actions}</div>
+  </div>
+);
+
+/** Primary button that shows a spinner and disables itself while `busy`. */
+export const BusyButton = ({ busy, children, className = 'btn', ...rest }: { busy?: boolean; children: ReactNode; className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button {...rest} className={className} disabled={busy || rest.disabled}>{busy && <Spinner />}{children}</button>
 );
 
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => <div><label className="label">{label}</label>{children}</div>;

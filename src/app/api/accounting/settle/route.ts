@@ -16,11 +16,11 @@ export async function POST(req: Request) {
       const bal = D(rows[0].payable_balance);
       if (amt.gt(bal)) throw new Error(`That is more than the balance owed (${fmt(bal)} SAR)`);
       await tx.restaurant.update({ where: { id: String(restaurantId) }, data: { payableBalance: { decrement: amt } } });
-      await tx.settlement.create({ data: { restaurantId: String(restaurantId), amount: amt, note: note ? String(note).slice(0, 200) : null } });
-      return { left: bal.minus(amt), name: rows[0].name };
-    });
-    await audit(g.s, 'settlement.create', out.name, { amount: amt.toFixed(2), note: note ? String(note).slice(0, 200) : null });
-    return NextResponse.json({ payable: fmt(out.left) });
+      const st = await tx.settlement.create({ data: { restaurantId: String(restaurantId), amount: amt, note: note ? String(note).slice(0, 200) : null, createdBy: g.s.name } });
+      return { left: bal.minus(amt), name: rows[0].name, id: st.id, number: st.number };
+    }, { maxWait: 10_000, timeout: 20_000 });
+    await audit(g.s, 'settlement.create', out.name, { number: out.number, amount: amt.toFixed(2), note: note ? String(note).slice(0, 200) : null });
+    return NextResponse.json({ payable: fmt(out.left), id: out.id, number: out.number });
   } catch (e: any) {
     return NextResponse.json({ error: e.message ?? 'Failed' }, { status: 400 });
   }
