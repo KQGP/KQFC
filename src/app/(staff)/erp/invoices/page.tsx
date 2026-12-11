@@ -22,7 +22,7 @@ export default function Invoices() {
   const load = useCallback(async () => { const r = await api('/api/accounting/invoices'); if (r.ok) setRows(r.data); }, []);
   useEffect(() => { load(); api('/api/companies').then((r) => r.ok && setCos(r.data)); }, [load]);
   useRefetchOnFocus(load);
-  const d = (s: string) => new Date(s).toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-GB');
+  const d = (s: string) => new Date(s).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB');
 
   const shown = rows ? rows.filter((i) => tab === 'ALL' || i.status === tab) : null;
   const sum = (s: I['status']) => (rows ?? []).filter((i) => i.status === s).reduce((a, i) => a + Number(i.total), 0);

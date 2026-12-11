@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { D } from '@/lib/money';
 import { audit, guard } from '@/lib/auth';
 import { replaceQr } from '@/lib/ledger';
+import { syncWallets } from '@/lib/wallet-sync';
 
 type Row = { current_balance: any; status: string; expires_at: Date; stop_reason: string | null; guest_name: string; room_or_ref: string };
 
@@ -66,6 +67,7 @@ export async function POST(req: Request) {
     }, { maxWait: 10_000, timeout: 20_000 });
 
     await audit(g.s, result.act, result.label, result.details);
+    syncWallets([String(id)]);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 400 });

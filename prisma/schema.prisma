@@ -61,6 +61,9 @@ model GuestWallet {
   expiresAt      DateTime      @map("expires_at") @db.Timestamptz(3)
   qrVersion      Int           @default(1) @map("qr_version")
   stopReason     String?       @map("stop_reason")
+  phone          String?
+  email          String?
+  walletAddedAt  DateTime?     @map("wallet_added_at") @db.Timestamptz(3)
   status         WalletStatus  @default(ACTIVE)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @default(now()) @map("updated_at") @db.Timestamptz(3)

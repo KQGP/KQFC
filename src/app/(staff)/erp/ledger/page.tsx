@@ -26,7 +26,7 @@ export default function Ledger() {
   const typeLabel = (x: string) => ({ ISSUANCE: t('Credit issued', 'رصيد مُصدر'), REDEMPTION: t('Meal', 'وجبة'), REVERSAL: t('Cancellation', 'إلغاء'), EXPIRY_VOID: t('Expired / cancelled', 'منتهٍ / ملغى') } as Record<string, string>)[x] ?? x;
   const tone = (x: string) => (x === 'ISSUANCE' ? 'ok' : x === 'REDEMPTION' ? 'brand' : x === 'REVERSAL' ? 'warn' : 'muted') as 'ok' | 'brand' | 'warn' | 'muted';
   const cols: Col<Row>[] = [
-    { header: t('Date', 'التاريخ'), cell: (r) => <span className="whitespace-nowrap text-ink/70">{new Date(r.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span> },
+    { header: t('Date', 'التاريخ'), cell: (r) => <span className="whitespace-nowrap text-ink/70">{new Date(r.at).toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span> },
     { header: t('Type', 'النوع'), cell: (r) => <span className="inline-flex flex-wrap items-center gap-1"><Badge tone={tone(r.type)}>{typeLabel(r.type)}</Badge>{r.status === 'DECLINED' && <Badge tone="bad">{t('Declined', 'مرفوض')}</Badge>}{r.reversed && <Badge tone="warn">{t('Cancelled', 'ملغاة')}</Badge>}</span> },
     { header: t('Guest', 'الضيف'), primary: true, cell: (r) => <span><b>{r.guest}</b> <span className="text-ink/50">· {r.room}</span></span> },
     { header: t('Company', 'الشركة'), hideOnMobile: true, cell: (r) => r.company },

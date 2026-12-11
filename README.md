@@ -24,6 +24,23 @@ Sign in at `/login`. The built-in account **`owner`** uses `HOTEL_ADMIN_PASSWORD
 ## Accounting
 Overview (KPIs, daily chart, top restaurants/companies) · Ledger (filter/search/export every transaction) · Statements (company or restaurant, printable, CSV) · Invoices (numbered `INV-00001`, VAT, mark paid, void, printable) · Payouts (balances, payment history, numbered `PAY-00001` vouchers). Set `HOTEL_ADDRESS` and `HOTEL_VAT_NUMBER` to print them on documents.
 
+## Sending the card to the guest
+Reception can save the guest's **WhatsApp number and/or email** (both optional) when issuing, and send from the Send panel (right after issuing, or from any record).
+- **WhatsApp**: WhatsApp links can only pre-fill text, so the browser opens WhatsApp with the message and link ready and the person presses send there. The link shows a preview picture of the QR code (WhatsApp reads it from the page). On phones/tablets the **Share image** button sends the QR picture itself through WhatsApp; on a PC use **QR image** to download it and attach it. Fully automatic WhatsApp needs the WhatsApp Business API (not included).
+- **Email**: sent by the server automatically, with the QR attached, the link and the Google Wallet button. Needs the `SMTP_*` settings.
+- Saudi numbers can be typed as `05xxxxxxxx`; other countries need `+` or `00` and the country code.
+
+## Google Wallet
+The guest page has an **Add to Google Wallet** button (Android; Google Wallet on iPhone is only available in some countries). After the guest adds it, every balance change, stop/resume/cancel, extension, QR replacement and expiry updates the pass automatically (Google does not buzz the phone for these updates).
+1. Google Pay & Wallet Console → create an issuer → copy the **Issuer ID**.
+2. Google Cloud → enable the **Google Wallet API**, create a **service account**, create a **JSON key**.
+3. Wallet Console → Users → invite the service account's email as a user of the issuer.
+4. Vercel → `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` (one line), optional `GOOGLE_WALLET_LOGO_URL`. Redeploy.
+5. New issuers start in demo mode: only test accounts you list in the console can add passes until Google approves production access. Google also asks for its official button artwork; swap it in before going live.
+
+## Self-test
+`npm run selftest` checks phone/email cleanup, the Google Wallet calls, the email, and who may open which page (no database needed).
+
 ## Setup
 1. Supabase project → copy the pooled (6543) and session (5432) connection strings.
 2. Run the SQL files in `prisma/migrations` (or the `update-*-parts.sql` files) in the Supabase SQL Editor.

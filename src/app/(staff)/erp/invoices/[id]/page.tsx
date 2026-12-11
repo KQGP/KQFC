@@ -20,7 +20,7 @@ export default function InvoiceDoc() {
   const [missing, setMissing] = useState(false);
   const load = useCallback(async () => { const r = await api(`/api/accounting/invoices/${id}`); r.ok ? setInv(r.data) : setMissing(true); }, [id]);
   useEffect(() => { load(); }, [load]);
-  const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB';
 
   async function pay() {
     if (!inv) return;

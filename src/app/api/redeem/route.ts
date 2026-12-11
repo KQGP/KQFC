@@ -8,5 +8,6 @@ export async function POST(req: Request) {
   const key = b.idempotencyKey ?? req.headers.get('idempotency-key');
   if (!b.token || !b.amount || !key) return NextResponse.json({ error: 'token, amount and idempotencyKey required' }, { status: 400 });
   const res = await redeem({ token: String(b.token), amount: String(b.amount), idempotencyKey: `${g.r.id}:${key}`, restaurantId: g.r.id });
-  return NextResponse.json(res);
+  const { walletId: _internal, ...publicResult } = res; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return NextResponse.json(publicResult);
 }

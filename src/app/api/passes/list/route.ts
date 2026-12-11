@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     wallets: wallets.map((w) => ({
       id: w.id, guestName: w.guestName, roomOrRef: w.roomOrRef, company: w.company.name, balance: fmt(w.currentBalance), initial: fmt(w.initialBalance),
-      status: w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now() ? 'EXPIRED' : w.status, stopReason: w.stopReason, expiresAt: w.expiresAt
+      status: w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now() ? 'EXPIRED' : w.status, stopReason: w.stopReason, phone: w.phone, email: w.email, expiresAt: w.expiresAt
     })),
     totals: totals.map((t) => ({ company: companies.find((c) => c.id === t.companyId)?.name ?? '', passes: t._count, balance: fmt(t._sum.currentBalance ?? 0) }))
   });

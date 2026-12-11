@@ -1,14 +1,15 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { CalendarPlus, Copy, MessageCircle, PauseCircle, PlayCircle, Plus, RefreshCw, Search, XCircle } from 'lucide-react';
+import { CalendarPlus, PauseCircle, PlayCircle, Plus, RefreshCw, Search, XCircle } from 'lucide-react';
+import SendPanel from '@/components/SendPanel';
 import { useLang } from '@/components/Lang';
 import { DataTable, type Col } from '@/components/DataTable';
 import { Badge, BusyButton, Field, Modal, PageHeader, Stat, useUI } from '@/components/ui';
 import { api, money, useRefetchOnFocus } from '@/lib/client';
 
 type Co = { id: string; name: string };
-type W = { id: string; guestName: string; roomOrRef: string; company: string; balance: string; initial: string; status: string; stopReason: string | null; expiresAt: string };
+type W = { id: string; guestName: string; roomOrRef: string; company: string; balance: string; initial: string; status: string; stopReason: string | null; phone: string | null; email: string | null; expiresAt: string };
 type Tx = { id: string; at: string; type: string; amount: string; status: string; restaurant: string | null; reason: string | null; actor: string | null; cancelled: { at: string; by: string | null; creditReturned: boolean } | null };
 type Detail = { url: string; wallet: Omit<W, 'initial'> & { initial: string; token: string }; transactions: Tx[] };
 
@@ -19,43 +20,42 @@ const DEFAULTS = { amount: '75', days: '7', custom: '' };
 export default function Hotel() {
   const { t, lang } = useLang();
   const { confirm, prompt, toast } = useUI();
-  const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB';
   const dt = (d: string) => new Date(d).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' });
   const [companies, setCompanies] = useState<Co[] | null>(null);
   const [list, setList] = useState<{ wallets: W[]; totals: { company: string; passes: number; balance: string }[] } | null>(null);
   const [view, setView] = useState<'active' | 'all'>('active');
   const [q, setQ] = useState('');
-  const [f, setF] = useState({ companyId: '', guestName: '', roomOrRef: '', ...DEFAULTS });
+  const [f, setF] = useState({ companyId: '', guestName: '', roomOrRef: '', phone: '', email: '', ...DEFAULTS });
   const [busy, setBusy] = useState(false);
-  const [issued, setIssued] = useState<{ url: string; qr: string; guest: string } | null>(null);
+  const [issued, setIssued] = useState<{ id: string; token: string; url: string; qr: string; guest: string; balance: string; expiresAt: string; phone: string | null; email: string | null } | null>(null);
+  const [me, setMe] = useState<{ hotel: string; emailEnabled: boolean } | null>(null);
   const [sel, setSel] = useState<Detail | null>(null);
   const [opening, setOpening] = useState(false);
   const [mode, setMode] = useState<'link' | 'scan'>('link');
   const [qrs, setQrs] = useState({ link: '', scan: '' });
-  const [phone, setPhone] = useState('');
 
   const load = useCallback(async () => { const r = await api(`/api/passes/list?status=${view}`); if (r.ok) setList(r.data); }, [view]);
-  useEffect(() => { api('/api/companies?active=1').then((r) => r.ok && setCompanies(r.data)); }, []);
+  useEffect(() => { api('/api/companies?active=1').then((r) => r.ok && setCompanies(r.data)); api('/api/auth/me').then((r) => r.ok && setMe(r.data)); }, []);
   useEffect(() => { load(); const i = setInterval(load, 20000); return () => clearInterval(i); }, [load]);
   useRefetchOnFocus(load);
 
   const info = (s: string, reason: string | null): ['ok' | 'muted' | 'bad' | 'warn', string] =>
     s === 'ACTIVE' ? ['ok', t('Active', 'نشطة')] : s === 'EXPIRED' ? ['muted', t('Expired', 'منتهية')] : reason === 'CANCELLED' ? ['bad', t('Cancelled', 'ملغاة')] : reason === 'COMPANY' ? ['warn', t('Stopped (company)', 'موقوفة (الشركة)')] : ['warn', t('Stopped', 'موقوفة')];
   const typeLabel = (x: string) => ({ ISSUANCE: t('Credit added', 'إضافة رصيد'), REDEMPTION: t('Meal', 'وجبة'), EXPIRY_VOID: t('Voided', 'إبطال') } as Record<string, string>)[x] ?? x;
-  const wa = (url: string) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent((lang === 'ar' ? 'بطاقة وجباتك: ' : 'Your meal card: ') + url)}`;
-  const shown = list ? list.wallets.filter((w) => `${w.guestName} ${w.roomOrRef} ${w.company}`.toLowerCase().includes(q.trim().toLowerCase())) : null;
+  const shown = list ? list.wallets.filter((w) => `${w.guestName} ${w.roomOrRef} ${w.company} ${w.phone ?? ''} ${w.email ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : null;
 
   async function issue(e: React.FormEvent) {
     e.preventDefault();
     const days = Number(f.days);
     if (!f.custom && !(days >= 1 && days <= 365)) return toast(t('Days must be between 1 and 365', 'عدد الأيام بين 1 و 365'), 'bad');
     setBusy(true);
-    const body: Record<string, unknown> = { companyId: f.companyId, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount };
+    const body: Record<string, unknown> = { companyId: f.companyId, guestName: f.guestName, roomOrRef: f.roomOrRef, amount: f.amount, phone: f.phone, email: f.email };
     if (f.custom) body.expiresAt = new Date(f.custom).toISOString(); else body.days = days;
     const r = await api('/api/passes/create', { body }); setBusy(false);
     if (!r.ok) return toast(r.data.error, 'bad');
-    setPhone(''); setIssued({ url: r.data.url, qr: await QRCode.toDataURL(r.data.url, { width: 420, margin: 1 }), guest: f.guestName });
-    setF({ companyId: f.companyId, guestName: '', roomOrRef: '', ...DEFAULTS }); load();
+    setIssued({ id: r.data.id, token: r.data.token, url: r.data.url, qr: await QRCode.toDataURL(r.data.url, { width: 420, margin: 1 }), guest: f.guestName, balance: r.data.balance, expiresAt: r.data.expiresAt, phone: r.data.phone, email: r.data.email });
+    setF({ companyId: f.companyId, guestName: '', roomOrRef: '', phone: '', email: '', ...DEFAULTS }); load();
   }
 
   async function openRecord(id: string, keepMode = false) {
@@ -64,7 +64,7 @@ export default function Hotel() {
     setOpening(false);
     if (!r.ok) return toast(t('Could not open this record', 'تعذر فتح السجل'), 'bad');
     setQrs({ link: await QRCode.toDataURL(r.data.url, { width: 420, margin: 1 }), scan: await QRCode.toDataURL(r.data.wallet.token, { width: 420, margin: 2, errorCorrectionLevel: 'M' }) });
-    if (!keepMode) { setMode('link'); setPhone(''); }
+    if (!keepMode) setMode('link');
     setSel(r.data);
   }
 
@@ -120,6 +120,10 @@ export default function Hotel() {
           <Field label={t('Guest name', 'اسم الضيف')}><input className="input" required value={f.guestName} onChange={(e) => setF({ ...f, guestName: e.target.value })} /></Field>
           <Field label={t('Room / ID', 'الغرفة / الهوية')}><input className="input" required value={f.roomOrRef} onChange={(e) => setF({ ...f, roomOrRef: e.target.value })} /></Field>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('WhatsApp number (optional)', 'رقم واتساب (اختياري)')}><input className="input" type="tel" inputMode="tel" dir="ltr" placeholder="05xxxxxxxx / +9665…" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+          <Field label={t('Email (optional)', 'البريد الإلكتروني (اختياري)')}><input className="input" type="email" dir="ltr" placeholder="guest@example.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        </div>
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <label className="label">{t('Meal credit (SAR)', 'رصيد الوجبات (ريال)')}</label>
@@ -157,8 +161,7 @@ export default function Hotel() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={issued.qr} alt="QR" className="mx-auto h-64 w-64" />
             <p className="text-sm text-ink/70">{t('The guest scans this with their phone camera to open their meal card.', 'يمسح الضيف الرمز بكاميرا هاتفه لفتح بطاقة الوجبات.')}</p>
-            <div className="flex gap-2"><input readOnly className="input !text-xs" value={issued.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn-ghost" aria-label="Copy" onClick={() => { navigator.clipboard.writeText(issued.url); toast(t('Link copied', 'تم نسخ الرابط')); }}><Copy size={16} /></button></div>
-            <div className="flex gap-2"><input className="input" inputMode="tel" placeholder={t('Guest phone, e.g. 9665…', 'رقم الضيف 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} /><a className="btn" href={wa(issued.url)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a></div>
+            <SendPanel target={{ id: issued.id, token: issued.token, url: issued.url, guest: issued.guest, balance: issued.balance, expiresAt: issued.expiresAt, phone: issued.phone, email: issued.email }} hotel={me?.hotel ?? 'Hotel'} emailEnabled={!!me?.emailEnabled} onSaved={load} />
           </div>
         </Modal>
       )}
@@ -181,8 +184,6 @@ export default function Hotel() {
                 <p className="mx-auto mt-1 max-w-[13rem] text-xs text-ink/50">{mode === 'link' ? t('Guest scans to open their card.', 'يمسحه الضيف لفتح بطاقته.') : t('The code the cashier scans to take payment.', 'الرمز الذي يمسحه الكاشير للدفع.')}</p>
               </div>
               <div className="space-y-3">
-                <div className="flex gap-2"><input readOnly className="input !text-xs" value={sel.url} onFocus={(e) => e.currentTarget.select()} /><button className="btn-ghost" aria-label="Copy" onClick={() => { navigator.clipboard.writeText(sel.url); toast(t('Link copied', 'تم نسخ الرابط')); }}><Copy size={16} /></button></div>
-                <div className="flex gap-2"><input className="input" inputMode="tel" placeholder={t('Guest phone, e.g. 9665…', 'رقم الضيف 9665…')} value={phone} onChange={(e) => setPhone(e.target.value)} /><a className="btn" href={wa(sel.url)} target="_blank" rel="noreferrer"><MessageCircle size={16} />WhatsApp</a></div>
                 {canAct && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {sel.wallet.status === 'ACTIVE' && <button disabled={busy} className="btn-ghost btn-sm" onClick={() => act(sel.wallet.id, 'TOPUP')}><Plus size={14} />{t('Top up', 'شحن')}</button>}
@@ -195,6 +196,8 @@ export default function Hotel() {
                 )}
               </div>
             </div>
+
+            <SendPanel target={{ id: sel.wallet.id, token: sel.wallet.token, url: sel.url, guest: sel.wallet.guestName, balance: sel.wallet.balance, expiresAt: sel.wallet.expiresAt, phone: sel.wallet.phone, email: sel.wallet.email }} hotel={me?.hotel ?? 'Hotel'} emailEnabled={!!me?.emailEnabled} onSaved={() => { load(); openRecord(sel.wallet.id, true); }} />
 
             <div>
               <h3 className="mb-2 text-sm font-bold">{t('History', 'السجل')}</h3>

@@ -14,7 +14,7 @@ type P = { id: string; number: number; at: string; restaurant: string; amount: s
 export default function Payouts() {
   const { t, lang } = useLang();
   const { toast } = useUI();
-  const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB';
   const today = riyadhToday();
   const [rs, setRs] = useState<R[] | null>(null);
   const [hist, setHist] = useState<{ total: string; rows: P[] } | null>(null);

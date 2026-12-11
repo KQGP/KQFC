@@ -14,7 +14,7 @@ function countdown(to: string, t: (a: string, b: string) => string) {
   return `${d ? d + t('d ', 'ي ') : ''}${h}${t('h ', 'س ')}${m}${t('m', 'د')}`;
 }
 
-export default function PassCard({ token, hotel, guest, company, initial }: { token: string; hotel: string; guest: string; company: string; initial: S }) {
+export default function PassCard({ token, hotel, guest, company, room, walletEnabled, initial }: { token: string; hotel: string; guest: string; company: string; room: string; walletEnabled: boolean; initial: S }) {
   const { t, lang } = useLang();
   const [s, setS] = useState<S>(initial);
   const [qr, setQr] = useState('');
@@ -48,8 +48,20 @@ export default function PassCard({ token, hotel, guest, company, initial }: { to
             <div className="absolute -top-3 start-[-12px] h-6 w-6 rounded-full bg-ink" /><div className="absolute -top-3 end-[-12px] h-6 w-6 rounded-full bg-ink" />
             <div className={dead ? 'opacity-25' : ''}>{qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt="Meal pass QR" className="mx-auto h-60 w-60" />}</div>
             <p className="mt-2 text-sm font-medium">{t('Show this code to the cashier', 'أظهر هذا الرمز للكاشير')}</p>
-            {qr && <a href={qr} download="meal-pass.png" className="btn-ghost btn-sm mt-3"><Download size={14} />{t('Save QR image', 'حفظ صورة الرمز')}</a>}
+            <div className="mt-3 flex flex-col gap-2">
+              {walletEnabled && !dead && <a href={`/api/passes/${token}/google`} className="btn w-full !bg-ink !py-3 !text-base">{t('Add to Google Wallet', 'أضف إلى Google Wallet')}</a>}
+              {qr && <a href={qr} download="meal-pass.png" className="btn-ghost w-full"><Download size={14} />{t('Save QR image', 'حفظ صورة الرمز')}</a>}
+            </div>
           </div>
+        </section>
+
+        <section className="rounded-2xl bg-white/10 p-4 text-sm text-white">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/60">{t('Your card', 'بطاقتك')}</h2>
+          <dl className="space-y-1.5">
+            {([[t('Guest', 'الضيف'), guest], [t('Company', 'الشركة'), company], [t('Room / ID', 'الغرفة / الهوية'), room], [t('Valid until', 'صالحة حتى'), new Date(s.expiresAt).toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' })]] as [string, string][]).map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3"><dt className="text-white/60">{k}</dt><dd className="text-end font-medium">{v}</dd></div>
+            ))}
+          </dl>
         </section>
 
         {s.history.length > 0 && (
@@ -58,7 +70,7 @@ export default function PassCard({ token, hotel, guest, company, initial }: { to
             <ul className="divide-y divide-white/10 text-sm">
               {s.history.map((x) => (
                 <li key={x.id} className="flex items-center justify-between py-2">
-                  <div><div className="font-medium">{x.restaurant}{x.cancelled && <span className="ms-2 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase">{t('Cancelled', 'ملغاة')}</span>}</div><div className="text-xs text-white/50">{new Date(x.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
+                  <div><div className="font-medium">{x.restaurant}{x.cancelled && <span className="ms-2 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase">{t('Cancelled', 'ملغاة')}</span>}</div><div className="text-xs text-white/50">{new Date(x.at).toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
                   <div className={`font-bold tabular-nums ${x.cancelled ? 'text-white/40 line-through' : ''}`}>−{x.amount}</div>
                 </li>
               ))}

@@ -12,7 +12,7 @@ export async function GET(req: Request) {
     if (!w) return NextResponse.json({ error: 'not found' }, { status: 404 });
     return NextResponse.json({
       url: `${process.env.APP_URL}/pass/${w.passToken}`,
-      wallet: { id: w.id, token: w.passToken, guestName: w.guestName, roomOrRef: w.roomOrRef, company: w.company.name, balance: fmt(w.currentBalance), initial: fmt(w.initialBalance), status: w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now() ? 'EXPIRED' : w.status, stopReason: w.stopReason, expiresAt: w.expiresAt },
+      wallet: { id: w.id, token: w.passToken, guestName: w.guestName, roomOrRef: w.roomOrRef, company: w.company.name, balance: fmt(w.currentBalance), initial: fmt(w.initialBalance), status: w.status === 'ACTIVE' && w.expiresAt.getTime() <= Date.now() ? 'EXPIRED' : w.status, stopReason: w.stopReason, phone: w.phone, email: w.email, expiresAt: w.expiresAt },
       // A cancelled charge stays ONE record (the reversal entry is attached to it, not listed separately).
       transactions: w.transactions.filter((x) => x.type !== 'REVERSAL').map((x) => ({
         id: x.id, at: x.createdAt, type: x.type, amount: fmt(x.amount), status: x.status, restaurant: x.restaurant?.name ?? null, reason: x.declineReason, actor: x.actor,

@@ -44,7 +44,7 @@ export default function Statements() {
   }
 
   const cols: Col<Line>[] = [
-    { header: t('Date', 'التاريخ'), cell: (l) => <span className="whitespace-nowrap">{new Date(l.at).toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-GB')}</span> },
+    { header: t('Date', 'التاريخ'), cell: (l) => <span className="whitespace-nowrap">{new Date(l.at).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB')}</span> },
     { header: t('Guest', 'الضيف'), primary: true, cell: (l) => <span><b>{l.guest}</b> <span className="text-ink/50">· {l.room}</span></span> },
     { header: t('Restaurant', 'المطعم'), cell: (l) => l.restaurant },
     { header: t('Type', 'النوع'), hideOnMobile: true, cell: (l) => (l.kind === 'Meal' ? t('Meal', 'وجبة') : t('Cancellation', 'إلغاء')) },
@@ -105,9 +105,9 @@ export default function Statements() {
 
           {st.kind === 'restaurant' && st.extras.payouts.length > 0 && (
             <div><h3 className="mb-2 font-bold">{t('Payments made in this period', 'الدفعات في هذه الفترة')}</h3>
-              <table className="tbl"><tbody>{st.extras.payouts.map((p: any) => <tr key={p.id}><td className="font-mono" dir="ltr">{payNo(p.number)}</td><td>{new Date(p.at).toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-GB')}</td><td className="text-ink/60">{p.note ?? ''}</td><td className="text-end font-bold tabular-nums">{money(p.amount)}</td></tr>)}</tbody></table></div>
+              <table className="tbl"><tbody>{st.extras.payouts.map((p: any) => <tr key={p.id}><td className="font-mono" dir="ltr">{payNo(p.number)}</td><td>{new Date(p.at).toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB')}</td><td className="text-ink/60">{p.note ?? ''}</td><td className="text-end font-bold tabular-nums">{money(p.amount)}</td></tr>)}</tbody></table></div>
           )}
-          <p className="text-xs text-ink/50">{t('Prepared', 'أُعد في')} {new Date().toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB')}. {t('Meals cancelled in the same period are left out; cancellations of earlier meals appear as negative lines.', 'الوجبات الملغاة في نفس الفترة غير مدرجة، وإلغاء وجبات سابقة يظهر بسالب.')}</p>
+          <p className="text-xs text-ink/50">{t('Prepared', 'أُعد في')} {new Date().toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB')}. {t('Meals cancelled in the same period are left out; cancellations of earlier meals appear as negative lines.', 'الوجبات الملغاة في نفس الفترة غير مدرجة، وإلغاء وجبات سابقة يظهر بسالب.')}</p>
         </article>
       )}
 

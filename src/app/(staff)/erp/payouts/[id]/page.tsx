@@ -16,7 +16,7 @@ export default function Voucher() {
   const [v, setV] = useState<V | null>(null);
   const [missing, setMissing] = useState(false);
   useEffect(() => { api(`/api/accounting/payouts/${id}`).then((r) => (r.ok ? setV(r.data) : setMissing(true))); }, [id]);
-  const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB';
   if (missing) return <div className="card py-12 text-center">{t('Voucher not found.', 'السند غير موجود.')} <Link className="text-brand underline" href="/erp/payouts">{t('Back', 'رجوع')}</Link></div>;
   if (!v) return <div className="card space-y-3"><Skeleton className="h-14" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div>;
   return (

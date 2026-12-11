@@ -14,7 +14,7 @@ type Pay = { restaurant: string; owed: string; paidTotal: string; rows: { id: st
 export default function Cashier() {
   const { t, lang } = useLang();
   const { confirm, toast } = useUI();
-  const loc = lang === 'ar' ? 'ar-SA' : 'en-GB';
+  const loc = lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB';
   const [shop, setShop] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [login, setLogin] = useState({ id: '', pin: '', remember: false });

@@ -15,7 +15,7 @@ export default function Audit() {
   useEffect(() => { setRows(null); const h = setTimeout(async () => { const r = await api(`/api/admin/audit?q=${encodeURIComponent(q)}`); if (r.ok) setRows(r.data); }, 250); return () => clearTimeout(h); }, [q]);
   const tone = (a: string) => (/cancel|stop|disable|delete|reverse|void/.test(a) ? 'bad' : /settlement|topup|issue|paid|resume|enable/.test(a) ? 'ok' : 'muted') as 'bad' | 'ok' | 'muted';
   const cols: Col<L>[] = [
-    { header: t('When', 'الوقت'), cell: (r) => <span className="whitespace-nowrap text-ink/70">{new Date(r.at).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span> },
+    { header: t('When', 'الوقت'), cell: (r) => <span className="whitespace-nowrap text-ink/70">{new Date(r.at).toLocaleString(lang === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span> },
     { header: t('Who', 'الشخص'), primary: true, cell: (r) => <span><b>{r.actor}</b> <span className="text-xs text-ink/50">{r.role}</span></span> },
     { header: t('Action', 'العملية'), cell: (r) => <Badge tone={tone(r.action)}>{r.action}</Badge> },
     { header: t('Item', 'العنصر'), cell: (r) => r.target ?? '—' },
